@@ -348,15 +348,22 @@ export default async request => {
       console.error("Publisher history unavailable",String(error?.message || error));
       historyNotice = "Yayın geçmişi şu anda yüklenemiyor. Tekrar yayınlamadan önce platformdaki gönderileri kontrol edin.";
     }
+    let scheduled=[];
+    let schedulerNotice="Otomatik gönderim güvenlik doğrulaması tamamlanana kadar devre dışı.";
+    try { scheduled=await listSchedules(); }
+    catch(error) {
+      console.error("Publisher schedule history unavailable",String(error?.message || error));
+      schedulerNotice+=" Planlama kayıtları şu anda okunamıyor.";
+    }
     return json({
       channels:await channelStatus(),
       rules:PUBLISHER_RULES,
       mode:"one-click-publisher-v3-rules",
       history,
       historyNotice,
-      scheduled:[],
+      scheduled,
       schedulerEnabled:false,
-      schedulerNotice:"Otomatik gönderim güvenlik doğrulaması tamamlanana kadar devre dışı."
+      schedulerNotice
     });
   }
   if (request.method !== "POST") return json({error:"Desteklenmeyen yöntem"},405);
