@@ -1,0 +1,31 @@
+name: Publisher safety verification
+on:
+  pull_request:
+    paths:
+      - "admin/elci-publisher.js"
+      - "admin/yayin.html"
+      - "netlify/functions/publisher.mjs"
+      - "netlify/functions/_shared/publisher-*.mjs"
+      - "tests/publisher-*.test.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/publisher-safety.yml"
+  push:
+    branches:
+      - feature/safe-scheduled-publishing-20261203
+jobs:
+  publisher:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - name: Validate publisher and scheduled delivery rules
+        run: npm run test:publisher
+      - name: Build website
+        run: npm run build
