@@ -608,7 +608,9 @@
       if(scheduleButton) {
         scheduleButton.disabled=data.schedulerEnabled!==true;
         const dateInput=$("#publisherScheduleAt");
-        if (dateInput) dateInput.disabled=data.schedulerEnabled!==true;
+        // Date and time may be prepared before automatic publishing is enabled.
+        // Only the actual scheduling action remains locked until backend readiness.
+        if (dateInput) dateInput.disabled=false;
         scheduleButton.textContent=data.schedulerEnabled===true ? "Seçilen tarihe planla" : "Planlama geçici olarak kapalı";
         scheduleButton.title=data.schedulerEnabled===true ? "" : (data.schedulerNotice || "Otomatik yayın şu anda kapalı");
       }
@@ -906,6 +908,25 @@
     if (!pendingPublish) return toast("Önce önizlemeyi açıp onaylayın.");
     await publishNow();
   });
+
+  // Date and time are entered separately to make the day, hour and minute explicit.
+  // The preview remains available even when the scheduling backend is locked.
+  const updateSchedulePreview=()=>{
+    const day=$("#publisherScheduleDate").value;
+    const time=$("#publisherScheduleTime").value;
+    const validDay=/^\d{4}-\d{2}-\d{2}$/.test(day);
+    const validTime=/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+    const combined=validDay&&validTime ? day+"T"+time : "";
+    $("#publisherScheduleAt").value=combined;
+    const preview=$("#publisherSchedulePreview");
+    if (!combined) {preview.textContent="Gün, saat ve dakika seçin.";return;}
+    const date=new Date(combined+":00+03:00");
+    const valid=Number.isFinite(date.getTime())&&date.getTime()>=Date.now()+60000&&date.getTime()<=Date.now()+365*86400000;
+    preview.textContent=valid ? "Seçim: "+day.split("-").reverse().join(".")+" "+time+" (Türkiye saati). Planlama henüz etkin değil." : "En az 1 dakika, en fazla 1 yıl sonrası seçilmeli.";
+  };
+  $("#publisherScheduleDate").addEventListener("change",updateSchedulePreview);
+  $("#publisherScheduleTime").addEventListener("input",updateSchedulePreview);
+  updateSchedulePreview();
 
   // Scheduling is explicit: the user must approve the preview first.
   $("#publisherScheduleButton").addEventListener("click",async()=>{
