@@ -132,7 +132,9 @@
 
           <section class="card" id="scheduleCard">
             <div class="card-head"><div><span class="eyebrow">TAKVİM</span><h2>Planlanan yayınlar</h2></div></div>
-            <div id="scheduledPublications" class="history"><p>Planlanan yayınlar yükleniyor…</p></div>
+            <div class="schedule-tabs" role="group" aria-label="Planlanan yayın görünümü"><button type="button" id="scheduleCalendarTab" class="outline" aria-pressed="true">Takvim</button><button type="button" id="scheduleListTab" class="outline" aria-pressed="false">Liste</button></div>
+            <div id="scheduleCalendar" class="schedule-calendar" aria-live="polite">Takvim yükleniyor…</div>
+            <div id="scheduledPublications" class="history hidden"><p>Planlanan yayınlar yükleniyor…</p></div>
           </section>
 
           <section class="card">
