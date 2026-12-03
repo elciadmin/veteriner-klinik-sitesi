@@ -924,7 +924,7 @@
     const valid=Number.isFinite(date.getTime())&&date.getTime()>=Date.now()+60000&&date.getTime()<=Date.now()+365*86400000;
     preview.textContent=valid ? "Seçim: "+day.split("-").reverse().join(".")+" "+time+" (Türkiye saati). Planlama henüz etkin değil." : "En az 1 dakika, en fazla 1 yıl sonrası seçilmeli.";
   };
-  const turkeyDateParts=(date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+  const turkeyDateParts=(date)=>{ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date); const value=Object.fromEntries(parts.filter(x=>["year","month","day"].includes(x.type)).map(x=>[x.type,x.value])); return `${value.year}-${value.month}-${value.day}`; };
   const scheduleDateInput=$("#publisherScheduleDate");
   scheduleDateInput.min=turkeyDateParts(new Date());
   scheduleDateInput.max=turkeyDateParts(new Date(Date.now()+365*86400000));
