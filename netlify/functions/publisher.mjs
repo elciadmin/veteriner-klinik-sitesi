@@ -196,6 +196,7 @@ async function waitInstagramContainer(id,accessToken) {
     const url = metaBase() + "/" + encodeURIComponent(id) + "?fields=status_code,status&access_token=" + encodeURIComponent(accessToken || "");
     const response = await fetch(url,{cache:"no-store"});
     const data = await response.json().catch(() => ({}));
+    if (!response.ok || data.error) throw new Error(data.error?.message || "Instagram medya durumu sorgulanamadı");
     if (data.status_code === "FINISHED") return;
     if (["ERROR","EXPIRED"].includes(data.status_code)) throw new Error(data.status || "Instagram medya işleme hatası");
     await new Promise(resolve => setTimeout(resolve,1500));
