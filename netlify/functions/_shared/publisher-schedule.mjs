@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 const store = () => getStore({name:"elci-publisher-schedule-v1",consistency:"strong"});
 const key = id => "job/"+id;
+const isScheduleId = id => /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(String(id || ""));
 export const validSchedule = (at, now=Date.now()) => {
   const time=Date.parse(at);
   return Number.isFinite(time) && time>=now+60_000 && time<=now+365*86400000;
@@ -14,7 +15,10 @@ export async function schedulePublication({payload,channels,publishAt,actor}) {
   await store().setJSON(key(id),job);
   return job;
 }
-export async function getSchedule(id) {return store().get(key(id),{type:"json",consistency:"strong"});}
+export async function getSchedule(id) {
+  if (!isScheduleId(id)) return null;
+  return store().get(key(id),{type:"json",consistency:"strong"});
+}
 export async function listSchedules() {
   const {blobs}=await store().list({prefix:"job/"});
   const jobs=(await Promise.all(blobs.map(x=>getSchedule(x.key.slice(4))))).filter(Boolean);
@@ -23,11 +27,17 @@ export async function listSchedules() {
 export async function cancelSchedule(id) {
   const job=await getSchedule(id);
   if (!job || job.status!=="pending") return false;
+  // Cancellation must not race a live dispatcher. Execution remains disabled
+  // until an atomic claim protocol is available.
   job.status="cancelled";job.updatedAt=new Date().toISOString();
   await store().setJSON(key(id),job);return true;
 }
 // Disabled until a durable, atomic claim and per-channel idempotency are implemented.
 // A configuration toggle alone must never enable unsafe external publication.
 export async function runDueSchedules() {
+  // Fail closed: a non-atomic read/modify/write on Netlify Blobs can lead to
+  // duplicate publication when multiple scheduled workers overlap.
+  // Do not enable this function until an atomic lease/claim and per-channel
+  // delivery ledger have been implemented and integration-tested.
   return [];
 }
