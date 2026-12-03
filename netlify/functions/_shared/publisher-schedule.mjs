@@ -21,8 +21,14 @@ export async function getSchedule(id) {
   return store().get(key(id),{type:"json",consistency:"strong"});
 }
 export async function listSchedules() {
-  const {blobs}=await store().list({prefix:"job/"});
-  const jobs=(await Promise.all(blobs.map(x=>getSchedule(x.key.slice(4))))).filter(Boolean);
+  const jobs=[];
+  let cursor;
+  do {
+    const page=await store().list({prefix:"job/", ...(cursor ? {cursor} : {})});
+    const entries=await Promise.all(page.blobs.map(x=>getSchedule(x.key.slice(4))));
+    jobs.push(...entries.filter(Boolean));
+    cursor=page.cursor;
+  } while (cursor);
   return jobs.sort((a,b)=>a.publishAt.localeCompare(b.publishAt));
 }
 export async function cancelSchedule(id) {
