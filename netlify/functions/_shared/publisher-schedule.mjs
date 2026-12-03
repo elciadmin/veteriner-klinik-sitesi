@@ -20,16 +20,19 @@ export async function getSchedule(id) {
   if (!isScheduleId(id)) return null;
   return store().get(key(id),{type:"json",consistency:"strong"});
 }
-export async function listSchedules() {
+export async function listSchedulesFromStore(scheduleStore) {
   const jobs=[];
   let cursor;
   do {
-    const page=await store().list({prefix:"job/", ...(cursor ? {cursor} : {})});
-    const entries=await Promise.all(page.blobs.map(x=>getSchedule(x.key.slice(4))));
+    const page=await scheduleStore.list({prefix:"job/", ...(cursor ? {cursor} : {})});
+    const entries=await Promise.all(page.blobs.map(x=>scheduleStore.get(x.key,{type:"json",consistency:"strong"})));
     jobs.push(...entries.filter(Boolean));
     cursor=page.cursor;
   } while (cursor);
   return jobs.sort((a,b)=>a.publishAt.localeCompare(b.publishAt));
+}
+export async function listSchedules() {
+  return listSchedulesFromStore(store());
 }
 export async function cancelSchedule(id) {
   const job=await getSchedule(id);
