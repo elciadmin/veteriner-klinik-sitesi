@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
+import { initializeDeliveries } from "./publisher-delivery-state.mjs";
 
 const store = () => getStore({name:"elci-publisher-schedule-v1",consistency:"strong"});
 const key = id => "job/"+id;
@@ -11,7 +12,7 @@ export const validSchedule = (at, now=Date.now()) => {
 export async function schedulePublication({payload,channels,publishAt,actor}) {
   if (!validSchedule(publishAt)) throw new Error("Yayın tarihi en az 1 dakika sonrası, en fazla 1 yıl sonrası olmalı");
   const id=randomUUID(),createdAt=new Date().toISOString();
-  const job={id,payload,channels,publishAt:new Date(publishAt).toISOString(),actor,createdAt,status:"pending",attempts:0,results:[]};
+  const job={id,payload,channels,publishAt:new Date(publishAt).toISOString(),actor,createdAt,status:"pending",attempts:0,results:[],deliveries:initializeDeliveries(channels)};
   await store().setJSON(key(id),job);
   return job;
 }
