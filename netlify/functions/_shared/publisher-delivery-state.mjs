@@ -28,3 +28,18 @@ export function reconcileInterrupted(deliveries) {
     channel,value.status==="in_flight"?{...value,status:"uncertain",reason:"Unconfirmed external publication; manual reconciliation required"}:value
   ]));
 }
+
+/**
+ * Determine the aggregate status without guessing whether an external API
+ * accepted an interrupted request. Uncertain deliveries require human review.
+ */
+export function summarizeDeliveries(deliveries) {
+  const states=Object.values(deliveries).map(x=>x.status);
+  if (!states.length) throw new Error("No delivery channels");
+  if (states.some(x=>!CHANNEL_STATES.includes(x))) throw new Error("Unknown delivery state");
+  if (states.some(x=>x==="uncertain" || x==="in_flight")) return "needs_review";
+  if (states.every(x=>x==="succeeded")) return "completed";
+  if (states.every(x=>x==="pending")) return "pending";
+  if (states.some(x=>x==="failed")) return "partial_failure";
+  return "partial";
+}
