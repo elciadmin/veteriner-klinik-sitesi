@@ -607,6 +607,9 @@
       const scheduleButton=$("#publisherScheduleButton");
       if(scheduleButton) {
         scheduleButton.disabled=data.schedulerEnabled!==true;
+        const dateInput=$("#publisherScheduleAt");
+        if (dateInput) dateInput.disabled=data.schedulerEnabled!==true;
+        scheduleButton.textContent=data.schedulerEnabled===true ? "Seçilen tarihe planla" : "Planlama geçici olarak kapalı";
         scheduleButton.title=data.schedulerEnabled===true ? "" : (data.schedulerNotice || "Otomatik yayın şu anda kapalı");
       }
       const scheduleCard=$("#scheduleCard");
@@ -909,8 +912,12 @@
     const input=$("#publisherScheduleAt"),button=$("#publisherScheduleButton");
     if ($("#previewModal").classList.contains("hidden")) return toast("Önce önizlemeyi açıp onaylayın.");
     if (!input.value) return toast("Yayın tarihi ve saatini seçin.");
-    const date=new Date(input.value);
-    if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000) return toast("En az bir dakika sonrasını seçin.");
+    // datetime-local has no timezone. Interpret it explicitly as Türkiye time (UTC+03:00),
+    // independently of the browser or device timezone.
+    const localDateTime=input.value;
+    if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(localDateTime)) return toast("Geçerli tarih ve saat seçin.");
+    const date=new Date(localDateTime+":00+03:00");
+    if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000 || date.getTime()>Date.now()+365*86400000) return toast("Türkiye saatine göre 1 dakika ile 1 yıl sonrası arasında tarih seçin.");
     const selected=selectedChannels();
     if (!checkUploadSize()) return;
     if (validateLocal(selected).length) return toast("Platform kurallarını kontrol edin.");
