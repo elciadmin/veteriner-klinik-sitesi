@@ -480,7 +480,7 @@
       group.append(heading,content);body.appendChild(group);
     }
     const media=job.payload?.mediaUrl;
-    if(media) {const a=document.createElement("a");a.href=media;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Medya bağlantısını aç";body.appendChild(a);}
+    if(media && /^https:\/\//i.test(media)) {const a=document.createElement("a");a.href=media;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Medya bağlantısını aç";body.appendChild(a);}
     dialog.showModal();
   }
   $("#scheduleDetailClose")?.addEventListener("click",()=>$("#scheduleDetail")?.close());
@@ -500,7 +500,8 @@
     for(const job of jobs) {
       const time=new Date(job.publishAt);
       if(!Number.isFinite(time.getTime())) continue;
-      const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(time);
+      const dateParts=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(time).filter(p=>p.type!=="literal").map(p=>[p.type,p.value]));
+      const day=`${dateParts.year}-${dateParts.month}-${dateParts.day}`;
       if(!groups.has(day)) groups.set(day,[]);
       groups.get(day).push(job);
     }
