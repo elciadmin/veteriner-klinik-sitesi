@@ -468,6 +468,22 @@
   }
   $("#scheduleCalendarTab")?.addEventListener("click",()=>switchScheduleView("calendar"));
   $("#scheduleListTab")?.addEventListener("click",()=>switchScheduleView("list"));
+  function openScheduleDetail(job) {
+    const dialog=$("#scheduleDetail"), body=$("#scheduleDetailBody");
+    if(!dialog||!body||!job) return;
+    body.replaceChildren();
+    const fields=[["Yayın zamanı",new Date(job.publishAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})],["Başlık",job.payload?.title||"Yayın"],["Durum",job.status||"Bilinmiyor"],["Kanallar",(job.channels||[]).map(k=>status[k]?.label||k).join(", ")],["Yayın metni",job.payload?.text||"Metin yok"]];
+    for(const [label,value] of fields) {
+      const group=document.createElement("div");group.className="schedule-detail-field";
+      const heading=document.createElement("strong");heading.textContent=label;
+      const content=document.createElement("p");content.textContent=value;
+      group.append(heading,content);body.appendChild(group);
+    }
+    const media=job.payload?.mediaUrl;
+    if(media) {const a=document.createElement("a");a.href=media;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Medya bağlantısını aç";body.appendChild(a);}
+    dialog.showModal();
+  }
+  $("#scheduleDetailClose")?.addEventListener("click",()=>$("#scheduleDetail")?.close());
   function renderScheduleCalendar(jobs) {
     const root=$("#scheduleCalendar");
     if(!root) return;
@@ -494,7 +510,8 @@
       const date=document.createElement("strong");date.textContent=day;
       section.appendChild(date);
       for(const job of items) {
-        const row=document.createElement("p");
+        const row=document.createElement("button");
+        row.type="button";row.className="schedule-entry";row.addEventListener("click",()=>openScheduleDetail(job));
         const hour=new Date(job.publishAt).toLocaleTimeString("tr-TR",{timeZone:"Europe/Istanbul",hour:"2-digit",minute:"2-digit"});
         const channelNames=(job.channels||[]).map(k=>status[k]?.label||k).join(", ");
         row.textContent=hour+" · "+(job.payload?.title||"Yayın")+" · "+channelNames+" · "+job.status;
@@ -535,6 +552,10 @@
       row.innerHTML='<strong>'+esc(job.payload?.title||"Yayın")+'</strong>'+
         '<p>'+esc(when)+' · '+esc(job.status)+' · '+esc((job.channels||[]).map(k=>status[k]?.label||k).join(", "))+'</p>'+
         (job.status==="pending" ? '<button type="button" data-cancel-schedule="'+esc(job.id)+'">Planlamayı iptal et</button>' : '');
+      row.tabIndex=0;
+      row.setAttribute("role","button");
+      row.addEventListener("click",event=>{if(event.target.closest("[data-cancel-schedule]"))return;openScheduleDetail(job);});
+      row.addEventListener("keydown",event=>{if(event.target===row&&(event.key==="Enter"||event.key===" ")){event.preventDefault();openScheduleDetail(job);}});
       root.appendChild(row);
     }
   }
