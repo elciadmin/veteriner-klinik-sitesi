@@ -915,7 +915,7 @@
     // datetime-local has no timezone. Interpret it explicitly as Türkiye time (UTC+03:00),
     // independently of the browser or device timezone.
     const localDateTime=input.value;
-    if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/.test(localDateTime)) return toast("Geçerli tarih ve saat seçin.");
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localDateTime)) return toast("Geçerli tarih ve saat seçin.");
     const date=new Date(localDateTime+":00+03:00");
     if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000 || date.getTime()>Date.now()+365*86400000) return toast("Türkiye saatine göre 1 dakika ile 1 yıl sonrası arasında tarih seçin.");
     const selected=selectedChannels();
@@ -946,7 +946,7 @@
       });
       if(!result.scheduled) throw new Error("Planlama doğrulanamadı");
       closePreview();
-      toast("Yayın planlandı: "+date.toLocaleString("tr-TR"));
+      toast("Yayın planlandı: "+date.toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"}));
       await refresh();
     } catch(error){toast(error.message);}
     finally{button.disabled=false;}
