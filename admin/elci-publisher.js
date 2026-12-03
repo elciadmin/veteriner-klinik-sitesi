@@ -606,8 +606,15 @@
       renderScheduled(data.scheduled || []);
       const scheduleButton=$("#publisherScheduleButton");
       if(scheduleButton) {
+        schedulerReady=data.schedulerEnabled===true;
         scheduleButton.disabled=data.schedulerEnabled!==true;
+        const dateInput=$("#publisherScheduleAt");
+        // Date and time may be prepared before automatic publishing is enabled.
+        // Only the actual scheduling action remains locked until backend readiness.
+        if (dateInput) dateInput.disabled=false;
+        scheduleButton.textContent=data.schedulerEnabled===true ? "Seçilen tarihe planla" : "Planlama geçici olarak kapalı";
         scheduleButton.title=data.schedulerEnabled===true ? "" : (data.schedulerNotice || "Otomatik yayın şu anda kapalı");
+        updateSchedulePreview();
       }
       const scheduleCard=$("#scheduleCard");
       if(scheduleCard) {
@@ -904,13 +911,41 @@
     await publishNow();
   });
 
+  // Date and time are entered separately to make the day, hour and minute explicit.
+  // The preview remains available even when the scheduling backend is locked.
+  let schedulerReady=false;
+  const updateSchedulePreview=()=>{
+    const day=$("#publisherScheduleDate").value;
+    const time=$("#publisherScheduleTime").value;
+    const validDay=/^\d{4}-\d{2}-\d{2}$/.test(day);
+    const validTime=/^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+    const combined=validDay&&validTime ? day+"T"+time : "";
+    $("#publisherScheduleAt").value=combined;
+    const preview=$("#publisherSchedulePreview");
+    if (!combined) {preview.textContent="Gün, saat ve dakika seçin.";return;}
+    const date=new Date(combined+":00+03:00");
+    const valid=Number.isFinite(date.getTime())&&date.getTime()>=Date.now()+60000&&date.getTime()<=Date.now()+365*86400000;
+    preview.textContent=valid ? "Seçim: "+day.split("-").reverse().join(".")+" "+time+" (Türkiye saati). "+(schedulerReady ? "Önizlemeyi onayladıktan sonra planlayabilirsiniz." : "Otomatik yayın henüz etkin değil.") : "En az 1 dakika, en fazla 1 yıl sonrası seçilmeli.";
+  };
+  const turkeyDateParts=(date)=>{ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date); const value=Object.fromEntries(parts.filter(x=>["year","month","day"].includes(x.type)).map(x=>[x.type,x.value])); return `${value.year}-${value.month}-${value.day}`; };
+  const scheduleDateInput=$("#publisherScheduleDate");
+  scheduleDateInput.min=turkeyDateParts(new Date());
+  scheduleDateInput.max=turkeyDateParts(new Date(Date.now()+365*86400000));
+  scheduleDateInput.addEventListener("change",updateSchedulePreview);
+  $("#publisherScheduleTime").addEventListener("input",updateSchedulePreview);
+  updateSchedulePreview();
+
   // Scheduling is explicit: the user must approve the preview first.
   $("#publisherScheduleButton").addEventListener("click",async()=>{
     const input=$("#publisherScheduleAt"),button=$("#publisherScheduleButton");
     if ($("#previewModal").classList.contains("hidden")) return toast("Önce önizlemeyi açıp onaylayın.");
     if (!input.value) return toast("Yayın tarihi ve saatini seçin.");
-    const date=new Date(input.value);
-    if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000) return toast("En az bir dakika sonrasını seçin.");
+    // datetime-local has no timezone. Interpret it explicitly as Türkiye time (UTC+03:00),
+    // independently of the browser or device timezone.
+    const localDateTime=input.value;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localDateTime)) return toast("Geçerli tarih ve saat seçin.");
+    const date=new Date(localDateTime+":00+03:00");
+    if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000 || date.getTime()>Date.now()+365*86400000) return toast("Türkiye saatine göre 1 dakika ile 1 yıl sonrası arasında tarih seçin.");
     const selected=selectedChannels();
     if (!checkUploadSize()) return;
     if (validateLocal(selected).length) return toast("Platform kurallarını kontrol edin.");
@@ -939,7 +974,7 @@
       });
       if(!result.scheduled) throw new Error("Planlama doğrulanamadı");
       closePreview();
-      toast("Yayın planlandı: "+date.toLocaleString("tr-TR"));
+      toast("Yayın planlandı: "+date.toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"}));
       await refresh();
     } catch(error){toast(error.message);}
     finally{button.disabled=false;}

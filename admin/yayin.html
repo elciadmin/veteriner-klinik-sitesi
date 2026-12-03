@@ -158,7 +158,7 @@
       </div>
       <footer class="preview-footer">
         <button type="button" class="outline" id="cancelPreview">Düzenlemeye dön</button>
-        <div class="publish-choice"><button type="button" class="confirm-publish" id="confirmPublish"><i class="fa-solid fa-paper-plane"></i> Şimdi yayınla</button><label for="publisherScheduleAt">Veya ileri tarih seç (Türkiye saati)</label><input type="datetime-local" id="publisherScheduleAt" disabled><button type="button" class="preview-btn" id="publisherScheduleButton" disabled title="Güvenlik doğrulaması bekleniyor">Planlama geçici olarak kapalı</button></div>
+        <div class="publish-choice"><button type="button" class="confirm-publish" id="confirmPublish"><i class="fa-solid fa-paper-plane"></i> Şimdi yayınla</button><label for="publisherScheduleDate">Planlanacak gün (Türkiye saati)</label><input type="date" id="publisherScheduleDate" aria-label="Yayın günü"><label for="publisherScheduleTime">Saat ve dakika (24 saat)</label><input type="time" id="publisherScheduleTime" step="60" value="12:00" aria-label="Yayın saati ve dakikası"><input type="hidden" id="publisherScheduleAt"><span id="publisherSchedulePreview" role="status">Gün ve saat seçin; otomatik yayın henüz etkin değil.</span><button type="button" class="preview-btn" id="publisherScheduleButton" disabled title="Güvenlik doğrulaması bekleniyor">Planlama geçici olarak kapalı</button></div>
       </footer>
     </section>
   </div>
