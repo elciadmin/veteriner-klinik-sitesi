@@ -457,7 +457,55 @@
     }).join("");
   }
 
+  let scheduleView="calendar";
+  function switchScheduleView(view) {
+    scheduleView=view;
+    const calendar=$("#scheduleCalendar"), list=$("#scheduledPublications");
+    if(calendar) calendar.classList.toggle("hidden",view!=="calendar");
+    if(list) list.classList.toggle("hidden",view!=="list");
+    $("#scheduleCalendarTab")?.setAttribute("aria-pressed",String(view==="calendar"));
+    $("#scheduleListTab")?.setAttribute("aria-pressed",String(view==="list"));
+  }
+  $("#scheduleCalendarTab")?.addEventListener("click",()=>switchScheduleView("calendar"));
+  $("#scheduleListTab")?.addEventListener("click",()=>switchScheduleView("list"));
+  function renderScheduleCalendar(jobs) {
+    const root=$("#scheduleCalendar");
+    if(!root) return;
+    root.replaceChildren();
+    const heading=document.createElement("p");
+    heading.textContent="Türkiye saatiyle planlanan yayınlar · otomatik gönderim şu anda kapalı";
+    root.appendChild(heading);
+    if(!jobs.length) {
+      const empty=document.createElement("p");
+      empty.textContent="Takvimde henüz planlanmış yayın bulunmuyor.";
+      root.appendChild(empty);return;
+    }
+    const groups=new Map();
+    for(const job of jobs) {
+      const time=new Date(job.publishAt);
+      if(!Number.isFinite(time.getTime())) continue;
+      const day=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).format(time);
+      if(!groups.has(day)) groups.set(day,[]);
+      groups.get(day).push(job);
+    }
+    for(const [day,items] of [...groups.entries()].sort(([a],[b])=>a.localeCompare(b))) {
+      const section=document.createElement("section");
+      section.className="history-item";
+      const date=document.createElement("strong");date.textContent=day;
+      section.appendChild(date);
+      for(const job of items) {
+        const row=document.createElement("p");
+        const hour=new Date(job.publishAt).toLocaleTimeString("tr-TR",{timeZone:"Europe/Istanbul",hour:"2-digit",minute:"2-digit"});
+        const channelNames=(job.channels||[]).map(k=>status[k]?.label||k).join(", ");
+        row.textContent=hour+" · "+(job.payload?.title||"Yayın")+" · "+channelNames+" · "+job.status;
+        section.appendChild(row);
+      }
+      root.appendChild(section);
+    }
+  }
   function renderScheduled(jobs) {
+    renderScheduleCalendar(jobs);
+    switchScheduleView(scheduleView);
     let root=$("#scheduledPublications");
     if (!root) {
       root=document.createElement("section");
