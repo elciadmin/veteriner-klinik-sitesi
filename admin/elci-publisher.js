@@ -606,6 +606,7 @@
       renderScheduled(data.scheduled || []);
       const scheduleButton=$("#publisherScheduleButton");
       if(scheduleButton) {
+        schedulerReady=data.schedulerEnabled===true;
         scheduleButton.disabled=data.schedulerEnabled!==true;
         const dateInput=$("#publisherScheduleAt");
         // Date and time may be prepared before automatic publishing is enabled.
@@ -613,6 +614,7 @@
         if (dateInput) dateInput.disabled=false;
         scheduleButton.textContent=data.schedulerEnabled===true ? "Seçilen tarihe planla" : "Planlama geçici olarak kapalı";
         scheduleButton.title=data.schedulerEnabled===true ? "" : (data.schedulerNotice || "Otomatik yayın şu anda kapalı");
+        updateSchedulePreview();
       }
       const scheduleCard=$("#scheduleCard");
       if(scheduleCard) {
@@ -911,6 +913,7 @@
 
   // Date and time are entered separately to make the day, hour and minute explicit.
   // The preview remains available even when the scheduling backend is locked.
+  let schedulerReady=false;
   const updateSchedulePreview=()=>{
     const day=$("#publisherScheduleDate").value;
     const time=$("#publisherScheduleTime").value;
@@ -922,7 +925,7 @@
     if (!combined) {preview.textContent="Gün, saat ve dakika seçin.";return;}
     const date=new Date(combined+":00+03:00");
     const valid=Number.isFinite(date.getTime())&&date.getTime()>=Date.now()+60000&&date.getTime()<=Date.now()+365*86400000;
-    preview.textContent=valid ? "Seçim: "+day.split("-").reverse().join(".")+" "+time+" (Türkiye saati). Planlama henüz etkin değil." : "En az 1 dakika, en fazla 1 yıl sonrası seçilmeli.";
+    preview.textContent=valid ? "Seçim: "+day.split("-").reverse().join(".")+" "+time+" (Türkiye saati). "+(schedulerReady ? "Önizlemeyi onayladıktan sonra planlayabilirsiniz." : "Otomatik yayın henüz etkin değil.") : "En az 1 dakika, en fazla 1 yıl sonrası seçilmeli.";
   };
   const turkeyDateParts=(date)=>{ const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Europe/Istanbul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date); const value=Object.fromEntries(parts.filter(x=>["year","month","day"].includes(x.type)).map(x=>[x.type,x.value])); return `${value.year}-${value.month}-${value.day}`; };
   const scheduleDateInput=$("#publisherScheduleDate");
