@@ -1,6 +1,7 @@
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 import { initializeDeliveries } from "./publisher-delivery-state.mjs";
+import { cancelOnce, dispatchOnce, decisionKey, attemptKey, resultKey } from "./publisher-atomic-claim.mjs";
 
 const store = () => getStore({name:"elci-publisher-schedule-v1",consistency:"strong"});
 const key = id => "job/"+id;
@@ -32,22 +33,52 @@ export async function listSchedulesFromStore(scheduleStore) {
   return jobs.sort((a,b)=>a.publishAt.localeCompare(b.publishAt));
 }
 export async function listSchedules() {
-  return listSchedulesFromStore(store());
+  const scheduleStore=store();
+  const jobs=await listSchedulesFromStore(scheduleStore);
+  return Promise.all(jobs.map(job=>readScheduleJournal(scheduleStore,job)));
+}
+// The journal is authoritative even if a worker stopped before updating the
+// job row. An attempted but unconfirmed publication is never retried.
+export async function readScheduleJournal(scheduleStore,job) {
+  const opts={type:"json",consistency:"strong"};
+  const decision=await scheduleStore.get(decisionKey(job.id),opts);
+  if (!decision) return job;
+  if (decision.purpose==="cancel") return {...job,status:"cancelled"};
+  if (decision.purpose!=="dispatch") return {...job,status:"needs_review"};
+  const deliveries={...job.deliveries},results=[];
+  for (const channel of job.channels) {
+    const attempt=await scheduleStore.get(attemptKey(job.id,channel),opts);
+    const result=await scheduleStore.get(resultKey(job.id,channel),opts);
+    const state=result?.status==="succeeded"||result?.status==="failed"||result?.status==="uncertain"
+      ? result.status : attempt?"uncertain":"pending";
+    deliveries[channel]={status:state,attempts:attempt?1:0};
+    if(result) results.push(result);
+  }
+  return {...job,deliveries,results,status:job.channels.every(c=>deliveries[c]?.status==="succeeded")?"completed":"needs_review"};
 }
 export async function cancelSchedule(id) {
   const job=await getSchedule(id);
   if (!job || job.status!=="pending") return false;
-  // Cancellation must not race a live dispatcher. Execution remains disabled
-  // until an atomic claim protocol is available.
-  job.status="cancelled";job.updatedAt=new Date().toISOString();
-  await store().setJSON(key(id),job);return true;
+  // Dispatch remains disabled. The immutable decision protects future
+  // concurrent cancellation and dispatch when activation is verified.
+  if (!await cancelOnce(store(),job)) return false;
+  // The decision itself is durable; a stale job row is reconciled on read.
+  return true;
 }
-// Disabled until a durable, atomic claim and per-channel idempotency are implemented.
-// A configuration toggle alone must never enable unsafe external publication.
-export async function runDueSchedules() {
-  // Fail closed: a non-atomic read/modify/write on Netlify Blobs can lead to
-  // duplicate publication when multiple scheduled workers overlap.
-  // Do not enable this function until an atomic lease/claim and per-channel
-  // delivery ledger have been implemented and integration-tested.
-  return [];
+export async function runDueSchedulesWithStore(scheduleStore,dispatch,now=Date.now()) {
+  const jobs=await listSchedulesFromStore(scheduleStore);
+  const outcomes=[];
+  for (const job of jobs) {
+    if (job.status!=="pending" || !Number.isFinite(Date.parse(job.publishAt)) || Date.parse(job.publishAt)>now) continue;
+    try {
+      const outcome=await dispatchOnce({store:scheduleStore,job,dispatch,now});
+      outcomes.push({id:job.id,status:outcome.status});
+    } catch {
+      outcomes.push({id:job.id,status:"needs_review"});
+    }
+  }
+  return outcomes;
 }
+// The live entry point remains fail-closed until conditional writes have been
+// verified against the actual isolated Netlify store, and owner controls pass.
+export async function runDueSchedules() { return []; }

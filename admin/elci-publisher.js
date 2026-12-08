@@ -292,6 +292,24 @@
     return data;
   }
 
+  // This owner-triggered probe cannot publish to any external platform.
+  $("#publisherSafetyProbe")?.addEventListener("click",async()=>{
+    const button=$("#publisherSafetyProbe"), result=$("#publisherSafetyProbeResult");
+    button.disabled=true;
+    result.textContent="Sunucu güvenliği kontrol ediliyor…";
+    try{
+      const response=await fetch("/.netlify/functions/publisher-safety-probe",{
+        method:"POST",cache:"no-store",credentials:"same-origin",
+        headers:Object.assign({},await authHeaders(),{"Accept":"application/json"})
+      });
+      const data=await response.json().catch(()=>({}));
+      result.textContent=response.ok&&data.passed
+        ? "Başarılı: "+data.winners+" işlem kazandı, "+data.losers+" çakışma engellendi. Dış yayın: 0."
+        : (data.error||"Güvenlik testi doğrulanamadı; otomatik yayın kapalı kalmalı.");
+    }catch{result.textContent="Bağlantı hatası; güvenlik testi doğrulanamadı.";}
+    finally{button.disabled=false;}
+  });
+
   async function uploadMedia(file) {
     const allowed = ["image/jpeg","image/png","image/webp","video/mp4","video/webm","video/quicktime","video/x-m4v"];
     if (!allowed.includes(file.type)) throw new Error("Yalnız JPG, PNG, WEBP, MP4, MOV, M4V veya WEBM yüklenebilir.");
@@ -574,6 +592,15 @@
         const itemStatus = status[item.channel] || {label:item.channel};
         return '<span class="badge ' + (item.ok ? "ready" : (item.skipped ? "wait" : "fail")) + '">' + esc(itemStatus.label) + '</span>';
       }).join("");
+      // External removal is an owner action, not a local history deletion.
+      // Use fixed official management destinations, never a remote-provided URL.
+      const managementUrls={instagram:"https://www.instagram.com/",facebook:"https://business.facebook.com/",youtube:"https://studio.youtube.com/"};
+      const oversight=(row.results||[]).filter(item=>item.ok&&Object.hasOwn(managementUrls,item.channel)).map(item=>{
+        const label=status[item.channel]?.label||item.channel;
+        const remoteId=item.id?'<small>Gönderi kimliği: '+esc(item.id)+'</small>':"";
+        return '<div class="history-actions"><a href="'+managementUrls[item.channel]+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' hesabında denetle / gerektiğinde kaldır</a>'+remoteId+'</div>';
+      }).join("");
+      const actor=row.actor?'<small>Yayınlayan: '+esc(row.actor)+'</small>':"";
       const retry = row.pending
         ? '<div class="history-actions"><small>Bu yayının sonucu henüz kesinleşmedi. Platformları kontrol etmeden tekrar göndermeyin.</small></div>'
         : failed.length
@@ -584,7 +611,7 @@
         '<div class="history-item-head"><div><strong>' + esc(row.payload?.title || "Yayın") + '</strong><small>' + esc(when) + (row.retryOf ? " · yeniden deneme" : "") + '</small></div>' +
         '<span class="badge ' + (row.complete ? "ready" : "wait") + '">' + (row.pending ? "BELİRSİZ" : row.complete ? "TAMAM" : "KISMİ") + '</span></div>' +
         '<div class="history-channels">' + channelBadges + '</div>' +
-        retry +
+        actor + oversight + retry +
       '</article>';
     }).join("");
   }
