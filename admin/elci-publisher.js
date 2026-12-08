@@ -574,6 +574,15 @@
         const itemStatus = status[item.channel] || {label:item.channel};
         return '<span class="badge ' + (item.ok ? "ready" : (item.skipped ? "wait" : "fail")) + '">' + esc(itemStatus.label) + '</span>';
       }).join("");
+      // External removal is an owner action, not a local history deletion.
+      // Use fixed official management destinations, never a remote-provided URL.
+      const managementUrls={instagram:"https://www.instagram.com/",facebook:"https://business.facebook.com/",youtube:"https://studio.youtube.com/"};
+      const oversight=(row.results||[]).filter(item=>item.ok&&Object.hasOwn(managementUrls,item.channel)).map(item=>{
+        const label=status[item.channel]?.label||item.channel;
+        const remoteId=item.id?'<small>Gönderi kimliği: '+esc(item.id)+'</small>':"";
+        return '<div class="history-actions"><a href="'+managementUrls[item.channel]+'" target="_blank" rel="noopener noreferrer">'+esc(label)+' hesabında denetle / gerektiğinde kaldır</a>'+remoteId+'</div>';
+      }).join("");
+      const actor=row.actor?'<small>Yayınlayan: '+esc(row.actor)+'</small>':"";
       const retry = row.pending
         ? '<div class="history-actions"><small>Bu yayının sonucu henüz kesinleşmedi. Platformları kontrol etmeden tekrar göndermeyin.</small></div>'
         : failed.length
@@ -584,7 +593,7 @@
         '<div class="history-item-head"><div><strong>' + esc(row.payload?.title || "Yayın") + '</strong><small>' + esc(when) + (row.retryOf ? " · yeniden deneme" : "") + '</small></div>' +
         '<span class="badge ' + (row.complete ? "ready" : "wait") + '">' + (row.pending ? "BELİRSİZ" : row.complete ? "TAMAM" : "KISMİ") + '</span></div>' +
         '<div class="history-channels">' + channelBadges + '</div>' +
-        retry +
+        actor + oversight + retry +
       '</article>';
     }).join("");
   }
