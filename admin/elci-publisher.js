@@ -292,6 +292,24 @@
     return data;
   }
 
+  // This owner-triggered probe cannot publish to any external platform.
+  $("#publisherSafetyProbe")?.addEventListener("click",async()=>{
+    const button=$("#publisherSafetyProbe"), result=$("#publisherSafetyProbeResult");
+    button.disabled=true;
+    result.textContent="Sunucu güvenliği kontrol ediliyor…";
+    try{
+      const response=await fetch("/.netlify/functions/publisher-safety-probe",{
+        method:"POST",cache:"no-store",credentials:"same-origin",
+        headers:Object.assign({},await authHeaders(),{"Accept":"application/json"})
+      });
+      const data=await response.json().catch(()=>({}));
+      result.textContent=response.ok&&data.passed
+        ? "Başarılı: "+data.winners+" işlem kazandı, "+data.losers+" çakışma engellendi. Dış yayın: 0."
+        : (data.error||"Güvenlik testi doğrulanamadı; otomatik yayın kapalı kalmalı.");
+    }catch{result.textContent="Bağlantı hatası; güvenlik testi doğrulanamadı.";}
+    finally{button.disabled=false;}
+  });
+
   async function uploadMedia(file) {
     const allowed = ["image/jpeg","image/png","image/webp","video/mp4","video/webm","video/quicktime","video/x-m4v"];
     if (!allowed.includes(file.type)) throw new Error("Yalnız JPG, PNG, WEBP, MP4, MOV, M4V veya WEBM yüklenebilir.");
