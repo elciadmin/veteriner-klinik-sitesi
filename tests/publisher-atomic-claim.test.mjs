@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {claimOnce,dispatchOnce,cancelOnce,decisionKey,attemptKey,resultKey} from "../netlify/functions/_shared/publisher-atomic-claim.mjs";
+import {readScheduleJournal,runDueSchedulesWithStore} from "../netlify/functions/_shared/publisher-schedule.mjs";
 class Store {
   data=new Map();
+  async list({prefix}) { return {blobs:[...this.data.keys()].filter(key=>key.startsWith(prefix)).map(key=>({key}))}; }
   async setJSON(key,value,opts) {
     assert.equal(opts.onlyIfNew,true);
     if(this.data.has(key)) return {modified:false};
@@ -67,4 +69,29 @@ test("result persistence failure never causes an automatic replay",async()=>{
   await assert.rejects(dispatchOnce({store,job,dispatch,now}),/storage unavailable/);
   assert.equal((await dispatchOnce({store,job,dispatch,now})).status,"already_decided");
   assert.equal(calls,1);
+});
+
+test("schedule journal reports a cancelled job even if its original row is pending",async()=>{
+ const store=new Store();
+ await cancelOnce(store,job);
+ assert.equal((await readScheduleJournal(store,job)).status,"cancelled");
+});
+test("schedule journal shows interrupted attempts without a false success",async()=>{
+ const store=new Store();
+ await claimOnce(store,decisionKey(job.id),"dispatch");
+ await claimOnce(store,attemptKey(job.id,"facebook"),"dispatch");
+ const state=await readScheduleJournal(store,job);
+ assert.equal(state.status,"needs_review");
+ assert.equal(state.deliveries.facebook.status,"uncertain");
+ assert.equal(state.deliveries.instagram.status,"pending");
+});
+test("two overlapping schedule scans send each channel at most once",async()=>{
+ const store=new Store(),calls=[];
+ store.data.set("job/"+job.id,job);
+ const dispatch=async(_,channels)=>{calls.push(channels[0]);return [{channel:channels[0],ok:true,id:"remote"}]};
+ await Promise.all([runDueSchedulesWithStore(store,dispatch,now),runDueSchedulesWithStore(store,dispatch,now)]);
+ assert.deepEqual(calls,job.channels);
+ const state=await readScheduleJournal(store,job);
+ assert.equal(state.status,"completed");
+ assert.equal(state.results.length,3);
 });
