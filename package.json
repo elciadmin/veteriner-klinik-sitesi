@@ -9,6 +9,7 @@
     "test:publisher": "node --test tests/publisher-rules.test.mjs tests/publisher-schedule.test.mjs tests/publisher-media-url.test.mjs tests/publisher-delivery-state.test.mjs tests/publisher-istanbul-time.test.mjs tests/publisher-scheduler.test.mjs tests/publisher-pagination.test.mjs tests/publisher-instagram-job.test.mjs tests/publisher-youtube.test.mjs tests/publisher-scheduled-dispatch.test.mjs"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
     "@netlify/blobs": "^10.7.9",
     "@netlify/functions": "^5.3.0",
     "@netlify/identity": "^1.0.0"
