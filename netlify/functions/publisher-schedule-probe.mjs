@@ -1,3 +1,6 @@
+import {getStore} from "@netlify/blobs";
+import {indexSchedule} from "./_shared/publisher-due-index.mjs";
+import {findScheduleJobsFrom} from "./_shared/publisher-schedule.mjs";
 import {postgresPublisherJournal} from "./_shared/publisher-postgres-journal.mjs";
 import {getUser,verifyRequestOrigin} from "@netlify/identity";
 import {randomUUID} from "node:crypto";
@@ -35,16 +38,26 @@ export default async function probe(request){
     const rejection=claims.find(x=>x.status==="rejected");
     if(unique!==1||losers!==1||rejection)return reply({pass:false,externalPublications:0,error:"Kayıt sınaması: "+(rejection?tag(rejection.reason):"tek kazanan doğrulanmadı"),claimWinners:unique,claimLosers:losers},503);
     stage="synthetic-dispatch";
-    const now=Date.now();
+    const now=Math.floor(Date.now()/60000)*60000+60000;
     const job={version:2,id:randomUUID(),status:"pending",publishAt:new Date(now).toISOString(),accountStamp:"synthetic",payload:{title:"Synthetic probe only"},channels:["facebook","instagram","youtube"]};
-    let mockDeliveries=0;
-    const options={store,job,now,accountStamp:async()=>"synthetic",dispatch:async(_payload,[channel])=>{
-      mockDeliveries++;return [{channel,ok:true,id:"dummy-only"}];
+    const index=getStore({name:"elci-publisher-health-v3",consistency:"strong"});
+    await indexSchedule(index,job.id,job.publishAt);
+    const saved=await store.setJSON("job/"+job.id,job,{onlyIfNew:true});
+    if(saved.modified!==true)throw Error("Scheduled state was not recorded");
+    // Simulate advancing the clock, looking only for this synthetic job.
+    const early=(await findScheduleJobsFrom(index,async()=>store,now-1)).some(j=>j.id===job.id);
+    const due=(await findScheduleJobsFrom(index,async()=>store,now)).find(j=>j.id===job.id);
+    if(early||!due)throw Error("Scheduled state was not confirmed");
+    const calls=new Map();
+    const options={store,job:due,now,accountStamp:async()=>"synthetic",dispatch:async(_payload,[channel])=>{
+      calls.set(channel,(calls.get(channel)||0)+1);return [{channel,ok:true,id:"dummy-only"}];
     }};
     const checks=await Promise.allSettled([runScheduledJob(options),runScheduledJob(options)]);
     const bad=checks.find(x=>x.status==="rejected");
-    const pass=!bad&&mockDeliveries===3&&checks.some(x=>x.status==="fulfilled"&&x.value.status==="completed");
+    const mockDeliveries=[...calls.values()].reduce((a,b)=>a+b,0);
+    const pass=!bad&&mockDeliveries===3&&job.channels.every(channel=>calls.get(channel)===1)&&checks.some(x=>x.status==="fulfilled"&&x.value.status==="completed");
     return reply({pass,claimWinners:unique,mockDeliveries,externalPublications:0,...(!pass?{error:"Gönderisiz çalışma sınaması: "+(bad?tag(bad.reason):"kanal başına tek sahte işlem doğrulanmadı")}: {})},pass?200:503);
   }catch(e){return reply({pass:false,error:"Güvenlik sınaması ("+stage+"): "+tag(e),externalPublications:0},503);}
 }
 export const config={path:"/.netlify/functions/publisher-schedule-probe",rateLimit:{windowLimit:3,windowSize:60,aggregateBy:["ip","domain"]}};
+
