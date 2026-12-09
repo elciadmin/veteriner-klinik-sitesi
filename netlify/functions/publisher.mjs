@@ -1,3 +1,5 @@
+import { uploadYouTubeVideo } from "./_shared/publisher-youtube.mjs";
+import { advanceInstagram } from "./_shared/publisher-instagram-job.mjs";
 import { safeRemoteMediaUrl } from "./_shared/publisher-media-url.mjs";
 import { randomUUID } from "node:crypto";
 import { listSchedules, cancelSchedule } from "./_shared/publisher-schedule.mjs";
@@ -191,34 +193,34 @@ async function publishFacebook(payload) {
   return { id:data.id || "" };
 }
 
-async function waitInstagramContainer(id,accessToken) {
-  for (let i=0;i<12;i++) {
-    const url = metaBase() + "/" + encodeURIComponent(id) + "?fields=status_code,status&access_token=" + encodeURIComponent(accessToken || "");
-    const response = await fetch(url,{cache:"no-store"});
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok || data.error) throw new Error(data.error?.message || "Instagram medya durumu sorgulanamadı");
-    if (data.status_code === "FINISHED") return;
-    if (["ERROR","EXPIRED"].includes(data.status_code)) throw new Error(data.status || "Instagram medya işleme hatası");
-    await new Promise(resolve => setTimeout(resolve,1500));
-  }
-  throw new Error("Instagram medya işlemesi zaman aşımına uğradı");
-}
-
-async function publishInstagram(payload) {
+async function publishInstagram(payload, context = {}) {
+  const { publicationId }=context;
+  if (!publicationId) throw new Error("Instagram güvenli yayın kaydı gerekli; planlanmış yayın kapalı.");
   const credentials=await metaCredentials();
-  const accountId = credentials.instagramBusinessAccountId;
-  if(!accountId||!credentials.pageAccessToken) throw new Error("Instagram bağlantısı yok");
-  const kind = mediaKind(payload.mediaUrl);
+  const accountId=credentials.instagramBusinessAccountId;
+  const accessToken=credentials.pageAccessToken;
+  if (!accountId || !accessToken) throw new Error("Instagram bağlantısı yok");
+  const kind=mediaKind(payload.mediaUrl);
   if (!payload.mediaUrl || !["image","video"].includes(kind)) throw new Error("Instagram için görsel veya video URL'si gerekli");
-  const create = kind === "video"
-    ? await metaPost(accountId + "/media", { media_type:"REELS", video_url:payload.mediaUrl, caption:payload.text },credentials.pageAccessToken)
-    : await metaPost(accountId + "/media", { image_url:payload.mediaUrl, caption:payload.text },credentials.pageAccessToken);
-  if (!create.id) throw new Error("Instagram medya kapsayıcısı oluşturulamadı");
-  // Image containers are asynchronous too; publishing before FINISHED can
-  // produce Meta error "Media ID is not available".
-  await waitInstagramContainer(create.id,credentials.pageAccessToken);
-  const published = await metaPost(accountId + "/media_publish",{ creation_id:create.id },credentials.pageAccessToken);
-  return { id:published.id || "" };
+  const result=await advanceInstagram({
+    store:publicationStore(),requestId:publicationId,accountId,
+    create:()=>metaPost(accountId+"/media",kind==="video"
+      ?{media_type:"REELS",video_url:payload.mediaUrl,caption:payload.text}
+      :{image_url:payload.mediaUrl,caption:payload.text},accessToken),
+    status:async id=>{
+      const query=new URLSearchParams({fields:"status_code,status",access_token:accessToken});
+      const response=await fetch(metaBase()+"/"+encodeURIComponent(id)+"?"+query,{cache:"no-store"});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok || data.error) throw new Error("Instagram medya durumu sorgulanamadı");
+      return data.status_code;
+    },
+    publish:id=>metaPost(accountId+"/media_publish",{creation_id:id},accessToken)
+  });
+  if (result.id) return result;
+  return {...result,ok:false,error:result.pending
+    ?"Instagram videoyu işliyor; aynı yüklemenin durumunu kontrol edin."
+    :result.uncertain?"Instagram sonucu doğrulanamadı; tekrar göndermeden önce Instagram’ı kontrol edin."
+    :"Instagram yüklemesi başarısız oldu veya süresi doldu."};
 }
 
 async function googleAccessToken() {
@@ -264,41 +266,11 @@ async function publishGmb(payload) {
 
 async function publishYouTube(payload) {
   if (mediaKind(payload.mediaUrl) !== "video") throw new Error("YouTube için video URL'si gerekli");
-  const token = await googleAccessToken();
-  const media = await fetch(safeRemoteMediaUrl(payload.mediaUrl),{cache:"no-store",redirect:"error"});
-  if (!media.ok || !media.body) throw new Error("Video indirilemedi");
-  const mediaType = media.headers.get("content-type") || "video/mp4";
-  if (!/^video\/(mp4|webm|quicktime|x-m4v)(?:\s*;|$)/i.test(mediaType)) throw new Error("Video bağlantısı geçerli bir video dosyası döndürmüyor");
-  const length = Number(media.headers.get("content-length") || 0);
-  if (length && length > MAX_REMOTE_MEDIA) throw new Error("YouTube doğrudan yükleme için video 80 MB sınırını aşıyor");
-
-  const metadata = {
-    snippet:{title:payload.title.slice(0,100),description:payload.text,categoryId:"15"},
-    status:{privacyStatus:payload.youtubePrivacy || "public",selfDeclaredMadeForKids:false}
-  };
-  const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",{
-    method:"POST",
-    headers:{
-      Authorization:"Bearer " + token,
-      "Content-Type":"application/json; charset=UTF-8",
-      "X-Upload-Content-Type":mediaType,
-      ...(length ? {"X-Upload-Content-Length":String(length)} : {})
-    },
-    body:JSON.stringify(metadata),
-    cache:"no-store"
+  return uploadYouTubeVideo(payload,{
+    accessToken:googleAccessToken,
+    validatedMediaUrl:safeRemoteMediaUrl(payload.mediaUrl),
+    maxBytes:MAX_REMOTE_MEDIA
   });
-  if (!init.ok) {
-    const error = await init.json().catch(() => ({}));
-    throw new Error((error.error && error.error.message) || "YouTube yükleme oturumu açılamadı");
-  }
-  const location = init.headers.get("location");
-  if (!location) throw new Error("YouTube yükleme URL'si alınamadı");
-  const headers = {"Content-Type":mediaType};
-  if (length) headers["Content-Length"] = String(length);
-  const upload = await fetch(location,{method:"PUT",headers,body:media.body,duplex:"half"});
-  const data = await upload.json().catch(() => ({}));
-  if (!upload.ok) throw new Error((data.error && data.error.message) || "YouTube video yükleme başarısız");
-  return { id:data.id || "" };
 }
 
 export const adapters = {
@@ -309,15 +281,16 @@ export const adapters = {
   gmb:publishGmb
 };
 
-export async function dispatchPublisher(payload,channels) {
+export async function dispatchPublisher(payload,channels,context={}) {
   const status=await channelStatus();
   return Promise.all(channels.map(async channel => {
     if (!status[channel]?.ready) return {channel,ok:false,skipped:true,error:status[channel]?.detail || "Kanal bağlı değil"};
-    try {return {channel,ok:true,...await adapters[channel](effectiveChannelPayload(payload,channel))};}
+    try {return {channel,ok:true,...await adapters[channel](effectiveChannelPayload(payload,channel),context)};}
     catch(error){return {channel,ok:false,error:clean(error?.message || "Yayın başarısız",500)};}
   }));
 }
 
+const isPublicationId = id=>typeof id==="string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 const publicationStore = () => getStore({name:PUBLISH_STORE_NAME,consistency:"strong"});
 
 async function publicationHistory(limit=12) {
@@ -359,7 +332,7 @@ export default async request => {
       channels:await channelStatus(),
       rules:PUBLISHER_RULES,
       mode:"one-click-publisher-v3-rules",
-      history,
+      history:history.map(({owner,...record})=>({...record,canResumeInstagram:owner===(auth.user.id || auth.user.email) && record.dispatchFinished && record.results?.some(item=>item.channel==="instagram" && item.state==="processing")})),
       historyNotice,
       scheduled,
       schedulerEnabled:false,
@@ -375,6 +348,29 @@ export default async request => {
   try { body = await request.json(); }
   catch { return json({error:"Geçersiz veri"},400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({error:"Yayın verisi bir JSON nesnesi olmalı"},400);
+
+  const actor=auth.user.id || auth.user.email || "";
+  if (body.resumeInstagramId) {
+    const id=String(body.resumeInstagramId);
+    if (!isPublicationId(id)) return json({error:"Geçersiz yayın kaydı"},400);
+    const record=await publicationStore().get("publication/"+id,{type:"json",consistency:"strong"});
+    if (!actor || !record || record.owner!==actor || !record.dispatchFinished) return json({error:"Yayın kaydı bulunamadı veya henüz hazır değil."},404);
+    const original=record.results.find(item=>item.channel==="instagram");
+    if (!original || original.state!=="processing") return json({results:record.results,complete:record.complete,publicationId:id});
+    const [outcome]=await dispatchPublisher(record.payload,["instagram"],{publicationId:id});
+    // Only write authoritative terminal outcomes. Concurrent checks may be
+    // uncertain while the winner is logging the platform's response.
+    if (outcome.ok || outcome.failed) {
+      record.results=record.results.map(item=>item.channel==="instagram"?outcome:item);
+      record.complete=record.results.every(item=>item.ok);
+      record.ok=record.results.some(item=>item.ok);
+      record.pending=false;
+      try { await publicationSave(record); }
+      catch { return json({results:record.results,complete:record.complete,publicationId:id,warning:"Sonuç alındı ancak geçmişe yazılamadı; yeniden göndermeyin."}); }
+      return json({results:record.results,complete:record.complete,publicationId:id});
+    }
+    return json({results:record.results.map(item=>item.channel==="instagram"?outcome:item),complete:false,publicationId:id});
+  }
 
   if (body.cancelScheduleId) {
     const cancelled=await cancelSchedule(clean(body.cancelScheduleId,80));
@@ -426,8 +422,11 @@ export default async request => {
   // If a worker terminates mid-request, the history retains an unresolved
   // record for manual reconciliation rather than silently losing the attempt.
   const createdAt = new Date().toISOString();
+  const id=body.publicationId;
+  if (!isPublicationId(id) || !actor) return json({error:"Güvenli yayın kimliği gerekli. Yayın Merkezi’ni yenileyin."},400);
   const record = {
-    id:randomUUID(),
+    id,
+    owner:actor,
     actor:auth.user.email || auth.user.id || "yetkili",
     payload,
     channels:requested,
@@ -438,17 +437,25 @@ export default async request => {
     createdAt
   };
   try {
-    await publicationSave(record);
+    const store=publicationStore();
+    const claim=await store.setJSON("publication/"+record.id,record,{onlyIfNew:true,metadata:{createdAt,complete:false}});
+    if (claim?.modified===false) {
+      const previous=await store.get("publication/"+record.id,{type:"json",consistency:"strong"});
+      if (!previous || previous.owner!==actor) return json({error:"Yayın kaydı doğrulanamadı."},409);
+      return json({results:previous.results,complete:previous.complete,publicationId:id,warning:"Bu yayın daha önce alındı; platformlara tekrar gönderilmedi."});
+    }
+    if (claim?.modified!==true) throw new Error("Yayın kaydı atomik olarak doğrulanamadı");
   } catch (error) {
     console.error("Publisher intent persistence failed",String(error?.message || error));
     return json({error:"Yayın girişimi kaydedilemedi; güvenliğiniz için hiçbir platforma gönderim yapılmadı."},503);
   }
 
-  const results=await dispatchPublisher(payload,requested);
+  const results=await dispatchPublisher(payload,requested,{publicationId:id});
   record.results=results;
   record.ok=results.some(x => x.ok);
   record.complete=results.every(x => x.ok);
-  record.pending=false;
+  record.pending=results.some(item=>item.pending);
+  record.dispatchFinished=true;
   // External platforms may already have accepted the post. A history-store
   // failure must not turn a completed dispatch into an HTTP 500 that encourages
   // the operator to submit the same post again.
