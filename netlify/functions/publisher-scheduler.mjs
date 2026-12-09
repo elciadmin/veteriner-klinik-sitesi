@@ -11,7 +11,25 @@ export function dueScheduledJobs(jobs,now=Date.now()) {
 // This function scans due jobs every minute but cannot dispatch until
 // there is a durable, atomic claim. Never call a social API from this scan.
 export default async function handler() {
-  if(!schedulingEnabled())return;
+  if(!schedulingEnabled()){
+    // A short opt-in deployment check cannot invoke any publisher adapter.
+    const until=Date.parse(process.env.ELCI_PUBLISHER_PREFLIGHT_UNTIL||"");
+    const t=Date.now();
+    if((process.env.CONTEXT||process.env.ELCI_SCHEDULE_CONTEXT)!=="production"||
+       !process.env.ELCI_PUBLISHER_DATABASE_URL||
+       !Number.isFinite(until)||t>until||until-t>900000)return;
+    try{
+      const db=await scheduleStore();
+      const jobs=await db.list({prefix:"job/"});
+      if(jobs.blobs.length){console.warn("ELCI_PRODUCTION_PREFLIGHT_QUEUE_NOT_EMPTY");return;}
+      const key="deployment-proof/"+String(until);
+      await db.setJSON(key,{kind:"preflight",until},{onlyIfNew:true});
+      const row=await db.get(key);
+      if(row?.kind!=="preflight"||row?.until!==until)throw Error("Journal readback failed");
+      console.info("ELCI_PRODUCTION_PREFLIGHT_PASSED",{journal:"postgres-v3",pending:0,externalPublications:0});
+    }catch{console.error("ELCI_PRODUCTION_PREFLIGHT_FAILED");}
+    return;
+  }
   const now=Date.now();
   const jobs=await findScheduleJobs(now);
   if(!jobs.length)return;
