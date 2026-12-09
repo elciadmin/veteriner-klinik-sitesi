@@ -468,16 +468,23 @@
   }
   $("#scheduleCalendarTab")?.addEventListener("click",()=>switchScheduleView("calendar"));
   $("#scheduleListTab")?.addEventListener("click",()=>switchScheduleView("list"));
+  const scheduleLabels={pending:"Bekliyor",processing:"İşleniyor",completed:"Yayımlandı",cancelled:"İptal edildi",needs_review:"Kontrol gerekli",partial_failure:"Kısmi hata",legacy_hold:"Eski kayıt, gönderilmez",succeeded:"Yayımlandı",failed:"Başarısız",uncertain:"Doğrulanamadı",running:"Gönderiliyor",waiting:"Bekliyor"};
+  const scheduleLabel=value=>scheduleLabels[value]||"Kontrol gerekli";
   function openScheduleDetail(job) {
     const dialog=$("#scheduleDetail"), body=$("#scheduleDetailBody");
     if(!dialog||!body||!job) return;
     body.replaceChildren();
-    const fields=[["Yayın zamanı",new Date(job.publishAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})],["Başlık",job.payload?.title||"Yayın"],["Durum",job.status||"Bilinmiyor"],["Kanallar",(job.channels||[]).map(k=>status[k]?.label||k).join(", ")],["Yayın metni",job.payload?.text||"Metin yok"]];
+    const fields=[["Yayın zamanı",new Date(job.publishAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"})],["Başlık",job.payload?.title||"Yayın"],["Durum",scheduleLabel(job.status)],["Kanallar",(job.channels||[]).map(k=>status[k]?.label||k).join(", ")],["Yayın metni",job.payload?.text||"Metin yok"]];
     for(const [label,value] of fields) {
       const group=document.createElement("div");group.className="schedule-detail-field";
       const heading=document.createElement("strong");heading.textContent=label;
       const content=document.createElement("p");content.textContent=value;
       group.append(heading,content);body.appendChild(group);
+    }
+    for(const outcome of job.results||[]){
+      const detail=document.createElement("p");
+      detail.textContent=(status[outcome.channel]?.label||outcome.channel)+": "+scheduleLabel(outcome.status)+(outcome.remoteId?" · ID: "+outcome.remoteId:"");
+      body.appendChild(detail);
     }
     const media=job.payload?.mediaUrl;
     if(media && /^https:\/\//i.test(media)) {const a=document.createElement("a");a.href=media;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Medya bağlantısını aç";body.appendChild(a);}
@@ -489,7 +496,7 @@
     if(!root) return;
     root.replaceChildren();
     const heading=document.createElement("p");
-    heading.textContent="Türkiye saatiyle planlanan yayınlar · otomatik gönderim şu anda kapalı";
+    heading.textContent="Türkiye saatiyle planlanan yayınlar"+(schedulerReady?"":" · otomatik gönderim şu anda kapalı");
     root.appendChild(heading);
     if(!jobs.length) {
       const empty=document.createElement("p");
@@ -515,7 +522,7 @@
         row.type="button";row.className="schedule-entry";row.addEventListener("click",()=>openScheduleDetail(job));
         const hour=new Date(job.publishAt).toLocaleTimeString("tr-TR",{timeZone:"Europe/Istanbul",hour:"2-digit",minute:"2-digit"});
         const channelNames=(job.channels||[]).map(k=>status[k]?.label||k).join(", ");
-        row.textContent=hour+" · "+(job.payload?.title||"Yayın")+" · "+channelNames+" · "+job.status;
+        row.textContent=hour+" · "+(job.payload?.title||"Yayın")+" · "+channelNames+" · "+scheduleLabel(job.status);
         section.appendChild(row);
       }
       root.appendChild(section);
@@ -551,7 +558,7 @@
       row.className="history-item";
       const when=new Date(job.publishAt).toLocaleString("tr-TR",{timeZone:"Europe/Istanbul"});
       row.innerHTML='<strong>'+esc(job.payload?.title||"Yayın")+'</strong>'+
-        '<p>'+esc(when)+' · '+esc(job.status)+' · '+esc((job.channels||[]).map(k=>status[k]?.label||k).join(", "))+'</p>'+
+        '<p>'+esc(when)+' · '+esc(scheduleLabel(job.status))+' · '+esc((job.channels||[]).map(k=>status[k]?.label||k).join(", "))+'</p>'+
         (job.status==="pending" ? '<button type="button" data-cancel-schedule="'+esc(job.id)+'">Planlamayı iptal et</button>' : '');
       row.tabIndex=0;
       row.setAttribute("role","button");
@@ -605,6 +612,27 @@
     finally { button.disabled=false; }
   });
 
+  function mountScheduleProbe() {
+    const card=$("#scheduleCard");
+    if(!card || card.querySelector("[data-schedule-probe]"))return;
+    if(!(user?.app_metadata?.roles||[]).includes("admin") && user?.email!=="elcivetklinik@gmail.com")return;
+    const button=document.createElement("button");
+    button.type="button";button.dataset.scheduleProbe="1";button.textContent="Zamanlayıcıyı gönderi yapmadan sına";
+    const message=document.createElement("p");message.role="status";
+    button.addEventListener("click",async()=>{
+      button.disabled=true;
+      try{
+        const resp=await fetch("/.netlify/functions/publisher-schedule-probe",{method:"POST",cache:"no-store",credentials:"same-origin",headers:{...await authHeaders(),Accept:"application/json"}});
+        const result=await resp.json().catch(()=>({}));
+        message.textContent=resp.ok&&result.pass===true&&result.externalPublications===0
+          ?"Güvenlik sınaması geçti: tek işlem hakkı, sıfır gerçek paylaşım."
+          :result.error||"Zamanlayıcı güvenlik sınaması tamamlanmadı.";
+      }catch{message.textContent="Güvenlik sınaması bağlantı hatası verdi.";}
+      finally{button.disabled=false;}
+    });
+    card.append(button,message);
+  }
+
   async function refresh() {
     try {
       const data = await api("GET");
@@ -619,6 +647,8 @@
         notice.textContent = data.historyNotice;
         historyEl.prepend(notice);
       }
+      schedulerReady=data.schedulerEnabled===true;
+      mountScheduleProbe();
       renderScheduled(data.scheduled || []);
       const scheduleButton=$("#publisherScheduleButton");
       if(scheduleButton) {
@@ -832,7 +862,7 @@
     if (activeSubmission?.snapshot!==snapshot) {
       // Persist before submit so a lost response or page reload does not
       // generate a second dispatch for the same preview.
-      const key=JSON.stringify({...formSnapshot(),savedAt:null,file:$("#mediaFile")?.files?.[0]?.name||""});
+      const key=JSON.stringify({...formSnapshot(),savedAt:null,schedule:snapshot.startsWith("schedule:")?snapshot.slice(9,33):null,file:$("#mediaFile")?.files?.[0]?.name||""});
       let prior=null;
       try { prior=JSON.parse(localStorage.getItem(INTENT_KEY)||"null"); } catch {}
       activeSubmission={snapshot,id:prior?.key===key?prior.id:crypto.randomUUID()};
@@ -970,15 +1000,18 @@
   // Scheduling is explicit: the user must approve the preview first.
   $("#publisherScheduleButton").addEventListener("click",async()=>{
     const input=$("#publisherScheduleAt"),button=$("#publisherScheduleButton");
-    if ($("#previewModal").classList.contains("hidden")) return toast("Önce önizlemeyi açıp onaylayın.");
+    if (!schedulerReady) return toast("Otomatik yayın kapalı.");
+    if ($("#previewModal").classList.contains("hidden") || !approvedPreviewSnapshot || approvedPreviewSnapshot!==currentPreviewSnapshot()) return toast("İçerik değişti. Önizlemeyi yeniden açıp onaylayın.");
     if (!input.value) return toast("Yayın tarihi ve saatini seçin.");
     // datetime-local has no timezone. Interpret it explicitly as Türkiye time (UTC+03:00),
     // independently of the browser or device timezone.
     const localDateTime=input.value;
+    const scheduleSnapshot=approvedPreviewSnapshot;
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localDateTime)) return toast("Geçerli tarih ve saat seçin.");
     const date=new Date(localDateTime+":00+03:00");
     if (!Number.isFinite(date.getTime()) || date.getTime()<Date.now()+60000 || date.getTime()>Date.now()+365*86400000) return toast("Türkiye saatine göre 1 dakika ile 1 yıl sonrası arasında tarih seçin.");
     const selected=selectedChannels();
+    if (!selected.length || selected.some(c=>!["instagram","facebook","youtube"].includes(c))) return toast("Planlama için yalnız Facebook, Instagram veya YouTube seçin.");
     if (!checkUploadSize()) return;
     if (validateLocal(selected).length) return toast("Platform kurallarını kontrol edin.");
     button.disabled=true;
@@ -999,7 +1032,9 @@
           mediaUrl=(await uploadMedia(file)).url;
         }
       }
+      if (scheduleSnapshot!==currentPreviewSnapshot() || localDateTime!==input.value) throw new Error("İçerik veya tarih değişti; tekrar önizleyip onaylayın.");
       const result=await api("POST",{
+        publicationId:submissionId("schedule:"+date.toISOString()+":"+scheduleSnapshot),
         title:$("#title").value,text:$("#text").value,mediaUrl,
         channelMediaUrls,channelTexts:{...channelTexts},channelTitles:{...channelTitles},
         youtubePrivacy:$("#youtubePrivacy").value,channels:selected,publishAt:date.toISOString()

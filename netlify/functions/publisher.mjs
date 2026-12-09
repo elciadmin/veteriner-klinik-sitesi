@@ -1,8 +1,10 @@
+import { schedulingEnabled } from "./_shared/publisher-schedule-flags.mjs";
+import { SCHEDULED_CHANNELS } from "./_shared/publisher-scheduled-dispatch.mjs";
 import { uploadYouTubeVideo } from "./_shared/publisher-youtube.mjs";
 import { advanceInstagram } from "./_shared/publisher-instagram-job.mjs";
 import { safeRemoteMediaUrl } from "./_shared/publisher-media-url.mjs";
-import { randomUUID } from "node:crypto";
-import { listSchedules, cancelSchedule } from "./_shared/publisher-schedule.mjs";
+import { createHash, randomUUID } from "node:crypto";
+import { listSchedules, cancelSchedule, schedulePublication, validSchedule } from "./_shared/publisher-schedule.mjs";
 import { getStore } from "@netlify/blobs";
 import { getUser, verifyRequestOrigin } from "@netlify/identity";
 import { loadOAuthSecret } from "./_shared/publisher-oauth-store.mjs";
@@ -62,6 +64,27 @@ async function connectionSecrets() {
     loadOAuthSecret("google")
   ]);
   return {meta,google};
+}
+
+export async function scheduledAccountStamp(channels) {
+  const {meta,google}=await connectionSecrets();
+  const m=meta?.selectedPage;
+  const ids=[];
+  if(channels.includes("facebook") || channels.includes("instagram")) {
+    if(!m?.id || !m.pageAccessToken)throw Error("Meta hesabı bağlı değil");
+    ids.push(["meta",m.id]);
+    if(channels.includes("instagram")){
+      if(!m.instagramBusinessAccountId)throw Error("Instagram hesabı bağlı değil");
+      ids.push(["instagram",m.instagramBusinessAccountId]);
+    }
+  }
+  if(channels.includes("youtube")){
+    if(!google?.refreshToken || !google.connectedAt)throw Error("YouTube hesabı bağlı değil");
+    // Moving or reconnecting the Google grant holds the job instead of
+    // silently assigning it to whichever channel is now connected.
+    ids.push(["youtube",google.connectedAt,google.actor||""]);
+  }
+  return createHash("sha256").update(JSON.stringify(ids)).digest("hex");
 }
 
 async function channelStatus() {
@@ -322,7 +345,7 @@ export default async request => {
       historyNotice = "Yayın geçmişi şu anda yüklenemiyor. Tekrar yayınlamadan önce platformdaki gönderileri kontrol edin.";
     }
     let scheduled=[];
-    let schedulerNotice="Otomatik gönderim güvenlik doğrulaması tamamlanana kadar devre dışı.";
+    let schedulerNotice=schedulingEnabled()?"Planlanan gönderiler Türkiye saatiyle yürütülür. Belirsiz sonuçlar otomatik tekrar edilmez.":"Otomatik gönderim güvenlik doğrulaması tamamlanana kadar devre dışı.";
     try { scheduled=await listSchedules(); }
     catch(error) {
       console.error("Publisher schedule history unavailable",String(error?.message || error));
@@ -334,8 +357,8 @@ export default async request => {
       mode:"one-click-publisher-v3-rules",
       history:history.map(({owner,...record})=>({...record,canResumeInstagram:owner===(auth.user.id || auth.user.email) && record.dispatchFinished && record.results?.some(item=>item.channel==="instagram" && item.state==="processing")})),
       historyNotice,
-      scheduled,
-      schedulerEnabled:false,
+      scheduled:scheduled.map(({owner,accountStamp,...job})=>job),
+      schedulerEnabled:schedulingEnabled(),
       schedulerNotice
     });
   }
@@ -373,7 +396,7 @@ export default async request => {
   }
 
   if (body.cancelScheduleId) {
-    const cancelled=await cancelSchedule(clean(body.cancelScheduleId,80));
+    const cancelled=await cancelSchedule(clean(body.cancelScheduleId,80),actor);
     return json({ok:cancelled},cancelled?200:409);
   }
 
@@ -415,8 +438,16 @@ export default async request => {
   },400);
 
   if (body.publishAt) {
-    // No schedule can be accepted while execution is deliberately disabled.
-    return json({error:"Otomatik yayın planlaması güvenlik doğrulaması tamamlanana kadar kapalı. Şimdi yayınla seçeneğini kullanabilirsiniz."},503);
+    if (!schedulingEnabled()) return json({error:"Otomatik yayın güvenlik doğrulaması tamamlanana kadar kapalı."},503);
+    if (!actor || !isPublicationId(body.publicationId) || typeof body.publishAt!=="string" ||
+       !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00\.000Z$/.test(body.publishAt) ||
+       !validSchedule(body.publishAt) || new Date(body.publishAt).toISOString()!==body.publishAt ||
+       requested.some(c=>!SCHEDULED_CHANNELS.includes(c))) return json({error:"Geçerli tarih ve desteklenen sosyal yayın kanalları gerekli."},400);
+    try {
+      const accountStamp=await scheduledAccountStamp(requested);
+      const job=await schedulePublication({payload,channels:requested,publishAt:body.publishAt,actor:auth.user.email||actor,owner:actor,id:body.publicationId,accountStamp});
+      return json({scheduled:true,id:job.id,publishAt:job.publishAt});
+    } catch {return json({error:"Planlama doğrulanamadı. Hesap bağlantılarını ve planlama geçmişini kontrol edin."},409);}
   }
   // Persist the publication intent before contacting external platforms.
   // If a worker terminates mid-request, the history retains an unresolved

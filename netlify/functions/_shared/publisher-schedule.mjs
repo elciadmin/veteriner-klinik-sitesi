@@ -1,24 +1,30 @@
+import { claimOnce, decisionKey } from "./publisher-atomic-claim.mjs";
+import { isNewScheduledJob, scheduledDisposition } from "./publisher-scheduled-dispatch.mjs";
 import { getStore } from "@netlify/blobs";
-import { randomUUID } from "node:crypto";
 import { initializeDeliveries } from "./publisher-delivery-state.mjs";
 
-const store = () => getStore({name:"elci-publisher-schedule-v1",consistency:"strong"});
+export const scheduleStore = () => getStore({name:"elci-publisher-schedule-v1",consistency:"strong"});
 const key = id => "job/"+id;
 const isScheduleId = id => /^[0-9a-f]{8}-[0-9a-f-]{27,36}$/i.test(String(id || ""));
 export const validSchedule = (at, now=Date.now()) => {
   const time=Date.parse(at);
   return Number.isFinite(time) && time>=now+60_000 && time<=now+365*86400000;
 };
-export async function schedulePublication({payload,channels,publishAt,actor}) {
+export async function schedulePublication({payload,channels,publishAt,actor,owner,id,accountStamp}) {
   if (!validSchedule(publishAt)) throw new Error("Yayın tarihi en az 1 dakika sonrası, en fazla 1 yıl sonrası olmalı");
-  const id=randomUUID(),createdAt=new Date().toISOString();
-  const job={id,payload,channels,publishAt:new Date(publishAt).toISOString(),actor,createdAt,status:"pending",attempts:0,results:[],deliveries:initializeDeliveries(channels)};
-  await store().setJSON(key(id),job);
-  return job;
+  const createdAt=new Date().toISOString();
+  const job={version:2,id,payload,channels,publishAt:new Date(publishAt).toISOString(),actor,owner,accountStamp,createdAt,status:"pending",attempts:0,results:[],deliveries:initializeDeliveries(channels)};
+  if (!isNewScheduledJob(job) || !owner) throw Error("Geçersiz planlama kaydı");
+  const db=scheduleStore();
+  const claim=await db.setJSON(key(id),job,{onlyIfNew:true});
+  if (![true,false].includes(claim?.modified)) throw Error("Planlama kaydı doğrulanamadı");
+  const saved=await getSchedule(id);
+  if (!saved||saved.owner!==owner||saved.publishAt!==job.publishAt||JSON.stringify(saved.channels)!==JSON.stringify(channels)) throw Error("Planlama kaydı eşleşmiyor");
+  return saved;
 }
 export async function getSchedule(id) {
   if (!isScheduleId(id)) return null;
-  return store().get(key(id),{type:"json",consistency:"strong"});
+  return scheduleStore().get(key(id),{type:"json",consistency:"strong"});
 }
 export async function listSchedulesFromStore(scheduleStore) {
   const jobs=[];
@@ -31,16 +37,13 @@ export async function listSchedulesFromStore(scheduleStore) {
   } while (cursor);
   return jobs.sort((a,b)=>a.publishAt.localeCompare(b.publishAt));
 }
-export async function listSchedules() {
-  return listSchedulesFromStore(store());
-}
-export async function cancelSchedule(id) {
+export async function listSchedules() {const db=scheduleStore();return Promise.all((await listSchedulesFromStore(db)).map(job=>scheduledDisposition(db,job)));}
+export async function findScheduleJobs() { return listSchedulesFromStore(scheduleStore()); }
+export async function cancelSchedule(id,owner) {
   const job=await getSchedule(id);
-  if (!job || job.status!=="pending") return false;
-  // Cancellation must not race a live dispatcher. Execution remains disabled
-  // until an atomic claim protocol is available.
-  job.status="cancelled";job.updatedAt=new Date().toISOString();
-  await store().setJSON(key(id),job);return true;
+  if (!job || job.status!=="pending" || (job.version===2 && (!owner||job.owner!==owner))) return false;
+  // Cancellation and dispatch compete for exactly the same immutable key.
+  return claimOnce(scheduleStore(),decisionKey(id),"cancel");
 }
 // Disabled until a durable, atomic claim and per-channel idempotency are implemented.
 // A configuration toggle alone must never enable unsafe external publication.
