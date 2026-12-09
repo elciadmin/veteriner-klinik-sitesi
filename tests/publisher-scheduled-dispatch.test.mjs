@@ -15,7 +15,8 @@ function setup(over={}) {
 test('preview and unspecified environments cannot dispatch',()=>{
  assert.equal(schedulingEnabled({}),false);
  assert.equal(schedulingEnabled({CONTEXT:'deploy-preview',ELCI_SCHEDULED_PUBLISH_ENABLED:'true'}),false);
- assert.equal(schedulingEnabled({CONTEXT:'production',ELCI_SCHEDULED_PUBLISH_ENABLED:'true'}),true);
+ assert.equal(schedulingEnabled({CONTEXT:'production',ELCI_SCHEDULED_PUBLISH_ENABLED:'true'}),false);
+ assert.equal(schedulingEnabled({CONTEXT:'production',ELCI_SCHEDULED_PUBLISH_ENABLED:'true',ELCI_PUBLISHER_VERIFIED_JOURNAL:'postgres-v3',ELCI_PUBLISHER_DATABASE_URL:'test-only'}),true);
 });
 test('many concurrent runners call each provider once',async()=>{
  const {calls,params,store}=setup();
@@ -43,5 +44,7 @@ test('ambiguous provider response stays closed on a later tick',async()=>{
  const {calls,params,store}=setup();params.dispatch=async (p,[channel])=>{calls.push(channel);throw Error('timeout');};
  assert.equal((await runScheduledJob(params)).status,'needs_review');
  assert.equal((await runScheduledJob({...params,now:now+60000})).status,'needs_review');
- assert.deepEqual(calls,['facebook']);assert.equal((await scheduledDisposition(store,job,now+60000)).results[0].status,'uncertain');
+ assert.deepEqual(calls,['facebook','instagram','youtube']);
+ assert.ok((await scheduledDisposition(store,job,now+60000)).results.every(r=>r.status==='uncertain'));
 });
+
