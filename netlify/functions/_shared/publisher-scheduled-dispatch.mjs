@@ -58,8 +58,8 @@ export async function runScheduledJob({store,job,dispatch,accountStamp,now=Date.
     if(now-Date.parse(job.publishAt)>MAX_LATE_MS)return {status:"held_late"};
     if(await accountStamp(job.channels)!==job.accountStamp)return {status:"held_account_changed"};
     if(!await claimOnce(store,decisionKey(job.id),"dispatch"))return {status:"already_decided"};
-    for(const channel of job.channels){
-      if(!await claimOnce(store,attemptKey(job.id,channel),"dispatch"))return {status:"needs_review"};
+    const settled=await Promise.allSettled(job.channels.map(async channel=>{
+      if(!await claimOnce(store,attemptKey(job.id,channel),"dispatch"))throw Error("Channel claim not confirmed");
       let result;
       try{
         // Recheck before each side effect, not just when the job was created.
@@ -68,8 +68,8 @@ export async function runScheduledJob({store,job,dispatch,accountStamp,now=Date.
       }catch{result={channel,status:"uncertain"};}
       if(result.status==="processing")await put(store,processingKey(job.id,channel),{...result,startedAt:new Date(now).toISOString()});
       else await put(store,resultKey(job.id,channel),result);
-      if(result.status==="uncertain")break;
-    }
+    }));
+    if(settled.some(x=>x.status==="rejected"))return {...(await scheduledDisposition(store,job,now)),status:"needs_review"};
     return scheduledDisposition(store,job,now);
   }
   // The only continued action is status-checking a previously saved IG
@@ -89,3 +89,4 @@ export async function runScheduledJob({store,job,dispatch,accountStamp,now=Date.
   }catch{/* Unknown status is not authorization to replay or recreate. */}
   return scheduledDisposition(store,job,now);
 }
+
