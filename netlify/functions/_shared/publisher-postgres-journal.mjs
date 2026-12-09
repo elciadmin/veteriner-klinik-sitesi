@@ -8,6 +8,11 @@ export function makePublisherJournal(query,scope){
    const rows=await query("SELECT value FROM "+table+" WHERE scope=$1 AND entry_key=$2",[scope,keyOf(key)]);
    return rows[0]?.value??null;
   },
+  async list({prefix,cursor}={}){
+   if(prefix!=="job/"||(cursor&&(!cursor.startsWith("job/")||cursor.length>240)))throw Error("Publisher journal list prefix invalid");
+   const rows=await query("SELECT entry_key FROM "+table+" WHERE scope=$1 AND entry_key LIKE 'job/%' AND entry_key>$2 ORDER BY entry_key LIMIT 101",[scope,cursor||prefix]);
+   return {blobs:rows.slice(0,100).map(row=>({key:row.entry_key})),cursor:rows.length>100?rows[99].entry_key:undefined};
+  },
   async setJSON(key,value,options){
    if(options?.onlyIfNew!==true)throw Error("Publisher journal writes must be immutable");
    const rows=await query("INSERT INTO "+table+" (scope,entry_key,value) VALUES ($1,$2,$3::jsonb) ON CONFLICT (scope,entry_key) DO NOTHING RETURNING entry_key",[scope,keyOf(key),JSON.stringify(value)]);
@@ -23,3 +28,4 @@ export async function postgresPublisherJournal(scope,env=process.env){
  const sql=neon(url);
  return makePublisherJournal((statement,params)=>sql.query(statement,params,{fetchOptions:{signal:AbortSignal.timeout(3500)}}),scope);
 }
+
