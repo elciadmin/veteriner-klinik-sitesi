@@ -226,7 +226,7 @@ async function publishInstagram(payload, context = {}) {
   const kind=mediaKind(payload.mediaUrl);
   if (!payload.mediaUrl || !["image","video"].includes(kind)) throw new Error("Instagram için görsel veya video URL'si gerekli");
   const result=await advanceInstagram({
-    store:publicationStore(),requestId:publicationId,accountId,
+    store:context.scheduledJournal??publicationStore(),requestId:publicationId,accountId,
     create:()=>metaPost(accountId+"/media",kind==="video"
       ?{media_type:"REELS",video_url:payload.mediaUrl,caption:payload.text}
       :{image_url:payload.mediaUrl,caption:payload.text},accessToken),
@@ -516,3 +516,4 @@ export const config = {
   path:"/.netlify/functions/publisher",
   rateLimit:{windowLimit:30,windowSize:60,aggregateBy:["ip","domain"]}
 };
+
