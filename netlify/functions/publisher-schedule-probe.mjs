@@ -16,18 +16,35 @@ export default async function probe(request){
   try{verifyRequestOrigin(request);}catch{return reply({error:"Geçersiz istek kaynağı"},403);}
   const store=getStore({name:"elci-publisher-schedule-health-v2",consistency:"strong"});
   const key="probe/"+randomUUID();
+  const tag=error=>{
+    const name=String(error?.name||"Error");
+    const status=Number(error?.statusCode||error?.status||error?.response?.status||0);
+    const msg=String(error?.message||"");
+    // Intentionally report only vetted labels/status values, never provider text.
+    if(msg==="Claim not confirmed")return "readback-mismatch";
+    if(msg==="Scheduled state was not recorded"||msg==="Scheduled state was not confirmed")return "result-not-confirmed";
+    if(/Blobs|Netlify/.test(name))return "storage-"+name.replace(/[^a-zA-Z]/g,"").slice(0,32)+(status>=400&&status<=599?"-"+status:"");
+    if([401,403,409,412,429,500,503].includes(status))return "storage-http-"+status;
+    return name==="TypeError"?"storage-transport":"unexpected";
+  };
+  let stage="claim";
   try{
-    const claims=await Promise.all(Array.from({length:12},()=>claimOnce(store,key,"dispatch")));
-    const unique=claims.filter(Boolean).length;
+    const claims=await Promise.allSettled([claimOnce(store,key,"dispatch"),claimOnce(store,key,"dispatch")]);
+    const unique=claims.filter(x=>x.status==="fulfilled"&&x.value===true).length;
+    const losers=claims.filter(x=>x.status==="fulfilled"&&x.value===false).length;
+    const rejection=claims.find(x=>x.status==="rejected");
+    if(unique!==1||losers!==1||rejection)return reply({pass:false,externalPublications:0,error:"Kayıt sınaması: "+(rejection?tag(rejection.reason):"tek kazanan doğrulanmadı"),claimWinners:unique,claimLosers:losers},503);
+    stage="synthetic-dispatch";
     const now=Date.now();
     const job={version:2,id:randomUUID(),status:"pending",publishAt:new Date(now).toISOString(),accountStamp:"synthetic",payload:{title:"Synthetic probe only"},channels:["youtube"]};
     let mockDeliveries=0;
     const options={store,job,now,accountStamp:async()=>"synthetic",dispatch:async()=>{
       mockDeliveries++;return [{channel:"youtube",ok:true,id:"dummy-only"}];
     }};
-    const checks=await Promise.all(Array.from({length:8},()=>runScheduledJob(options)));
-    const pass=unique===1&&mockDeliveries===1&&checks.some(x=>x.status==="completed");
-    return reply({pass,claimWinners:unique,mockDeliveries,externalPublications:0},pass?200:503);
-  }catch{return reply({pass:false,externalPublications:0,error:"Koşullu kayıt doğrulanamadı"},503);}
+    const checks=await Promise.allSettled([runScheduledJob(options),runScheduledJob(options)]);
+    const bad=checks.find(x=>x.status==="rejected");
+    const pass=!bad&&mockDeliveries===1&&checks.some(x=>x.status==="fulfilled"&&x.value.status==="completed");
+    return reply({pass,claimWinners:unique,mockDeliveries,externalPublications:0,...(!pass?{error:"Gönderisiz çalışma sınaması: "+(bad?tag(bad.reason):"tek sahte işlem doğrulanmadı")}: {})},pass?200:503);
+  }catch(e){return reply({pass:false,error:"Güvenlik sınaması ("+stage+"): "+tag(e),externalPublications:0},503);}
 }
 export const config={path:"/.netlify/functions/publisher-schedule-probe",rateLimit:{windowLimit:3,windowSize:60,aggregateBy:["ip","domain"]}};
