@@ -446,8 +446,8 @@
     resultsEl.className = "results";
     resultsEl.innerHTML = results.map(row => {
       const item = status[row.channel] || {label:row.channel};
-      const badgeClass = row.ok ? "ready" : (row.skipped ? "wait" : "fail");
-      const label = row.ok ? "YAYINLANDI" : (row.skipped ? "ATLANDI" : "HATA");
+      const badgeClass = row.ok ? "ready" : ((row.pending || row.uncertain || row.skipped) ? "wait" : "fail");
+      const label = row.ok ? "YAYINLANDI" : row.pending ? "İŞLENİYOR" : row.uncertain ? "DOĞRULANMADI" : row.skipped ? "ATLANDI" : "HATA";
       const detail = row.ok ? (row.id ? "ID: " + row.id : "Başarılı") : (row.error || "İşlem tamamlanamadı");
       return '<div class="result-row">' +
         '<i class="' + (icons[row.channel] || "fa-solid fa-share-nodes") + '"></i>' +
@@ -574,7 +574,9 @@
         const itemStatus = status[item.channel] || {label:item.channel};
         return '<span class="badge ' + (item.ok ? "ready" : (item.skipped ? "wait" : "fail")) + '">' + esc(itemStatus.label) + '</span>';
       }).join("");
-      const retry = row.pending
+      const retry = row.canResumeInstagram
+        ? '<div class="history-actions"><button type="button" data-instagram-resume="' + esc(row.id) + '">Instagram durumunu kontrol et</button></div>'
+        : row.pending
         ? '<div class="history-actions"><small>Bu yayının sonucu henüz kesinleşmedi. Platformları kontrol etmeden tekrar göndermeyin.</small></div>'
         : failed.length
           ? '<div class="history-actions"><small>Bir veya daha fazla kanalda sonuç belirsiz ya da başarısız. Tekrar göndermeden önce platformdaki gönderileri kontrol edin. Güvenli yeniden deneme şimdilik kapalı.</small></div>'
@@ -588,6 +590,20 @@
       '</article>';
     }).join("");
   }
+
+  historyEl?.addEventListener("click",async event=>{
+    const button=event.target.closest("[data-instagram-resume]");
+    if (!button || button.disabled) return;
+    button.disabled=true;
+    try {
+      const result=await api("POST",{resumeInstagramId:button.dataset.instagramResume});
+      renderResults(result.results||[]);
+      const instagram=result.results?.find(item=>item.channel==="instagram");
+      toast(result.warning || (instagram?.ok ? "Instagram yayını doğrulandı." : instagram?.error || "Instagram durumu doğrulanamadı."));
+      await refresh();
+    } catch (error) { toast(String(error?.message||"Durum kontrol edilemedi.")); }
+    finally { button.disabled=false; }
+  });
 
   async function refresh() {
     try {
@@ -810,6 +826,20 @@
   }
 
   let publishingInProgress=false;
+  let activeSubmission=null;
+  const INTENT_KEY="elci-one-click-publication-intent-v1";
+  function submissionId(snapshot) {
+    if (activeSubmission?.snapshot!==snapshot) {
+      // Persist before submit so a lost response or page reload does not
+      // generate a second dispatch for the same preview.
+      const key=JSON.stringify({...formSnapshot(),savedAt:null,file:$("#mediaFile")?.files?.[0]?.name||""});
+      let prior=null;
+      try { prior=JSON.parse(localStorage.getItem(INTENT_KEY)||"null"); } catch {}
+      activeSubmission={snapshot,id:prior?.key===key?prior.id:crypto.randomUUID()};
+      localStorage.setItem(INTENT_KEY,JSON.stringify({key,id:activeSubmission.id}));
+    }
+    return activeSubmission.id;
+  }
   async function publishNow() {
     if(publishingInProgress) return;
     if($("#previewModal").classList.contains("hidden") || !pendingPublish) return toast("Yayınlamak için önce önizlemeyi onaylayın.");
@@ -835,6 +865,7 @@
     button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i><span>YAYINLANIYOR…</span>';
     confirmButton.innerHTML='<i class="fa-solid fa-circle-notch fa-spin"></i> Yayınlanıyor…';
     try {
+      const publicationId=submissionId(approvedPreviewSnapshot);
       let mediaUrl = $("#mediaUrl").value.trim();
       const channelMediaUrls = {};
       const file = $("#mediaFile").files && $("#mediaFile").files[0];
@@ -862,6 +893,7 @@
         help.textContent = "Medya kanallara uygun hazırlandı ✓";
       }
       const data = await api("POST", {
+        publicationId,
         title:$("#title").value,
         text:$("#text").value,
         mediaUrl,
@@ -881,7 +913,7 @@
       } else {
         saveDraft(true);
       }
-      toast(data.warning || (data.complete ? "Tüm seçili kanallara yayınlandı." : "Bazı kanallar başarısız veya atlandı. Taslak saklandı; geçmişi kontrol edin."));
+      toast(data.warning || (data.complete ? "Tüm seçili kanallara yayınlandı." : data.results?.some(item=>item.pending) ? "Instagram işliyor. Yayın geçmişinden aynı yüklemeyi kontrol edin." : "Bazı kanallar başarısız veya atlandı. Taslak saklandı; geçmişi kontrol edin."));
       await refresh();
     } catch (error) {
       // The request may have reached a platform even when the browser loses
