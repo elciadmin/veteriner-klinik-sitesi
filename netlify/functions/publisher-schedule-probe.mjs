@@ -1,4 +1,4 @@
-import {getStore} from "@netlify/blobs";
+import {postgresPublisherJournal} from "./_shared/publisher-postgres-journal.mjs";
 import {getUser,verifyRequestOrigin} from "@netlify/identity";
 import {randomUUID} from "node:crypto";
 import {claimOnce} from "./_shared/publisher-atomic-claim.mjs";
@@ -14,7 +14,6 @@ export default async function probe(request){
   const allowed=String(process.env.ADMIN_EMAILS||"").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(!user.roles?.includes("admin")&&!allowed.includes(String(user.email||"").toLowerCase()))return reply({error:"Yönetici gerekli"},403);
   try{verifyRequestOrigin(request);}catch{return reply({error:"Geçersiz istek kaynağı"},403);}
-  const store=getStore({name:"elci-publisher-schedule-health-v2",consistency:"strong"});
   const key="probe/"+randomUUID();
   const tag=error=>{
     const name=String(error?.name||"Error");
@@ -29,6 +28,7 @@ export default async function probe(request){
   };
   let stage="claim";
   try{
+    const store=await postgresPublisherJournal("health-v3");
     const claims=await Promise.allSettled([claimOnce(store,key,"dispatch"),claimOnce(store,key,"dispatch")]);
     const unique=claims.filter(x=>x.status==="fulfilled"&&x.value===true).length;
     const losers=claims.filter(x=>x.status==="fulfilled"&&x.value===false).length;
@@ -36,15 +36,15 @@ export default async function probe(request){
     if(unique!==1||losers!==1||rejection)return reply({pass:false,externalPublications:0,error:"Kayıt sınaması: "+(rejection?tag(rejection.reason):"tek kazanan doğrulanmadı"),claimWinners:unique,claimLosers:losers},503);
     stage="synthetic-dispatch";
     const now=Date.now();
-    const job={version:2,id:randomUUID(),status:"pending",publishAt:new Date(now).toISOString(),accountStamp:"synthetic",payload:{title:"Synthetic probe only"},channels:["youtube"]};
+    const job={version:2,id:randomUUID(),status:"pending",publishAt:new Date(now).toISOString(),accountStamp:"synthetic",payload:{title:"Synthetic probe only"},channels:["facebook","instagram","youtube"]};
     let mockDeliveries=0;
-    const options={store,job,now,accountStamp:async()=>"synthetic",dispatch:async()=>{
-      mockDeliveries++;return [{channel:"youtube",ok:true,id:"dummy-only"}];
+    const options={store,job,now,accountStamp:async()=>"synthetic",dispatch:async(_payload,[channel])=>{
+      mockDeliveries++;return [{channel,ok:true,id:"dummy-only"}];
     }};
     const checks=await Promise.allSettled([runScheduledJob(options),runScheduledJob(options)]);
     const bad=checks.find(x=>x.status==="rejected");
-    const pass=!bad&&mockDeliveries===1&&checks.some(x=>x.status==="fulfilled"&&x.value.status==="completed");
-    return reply({pass,claimWinners:unique,mockDeliveries,externalPublications:0,...(!pass?{error:"Gönderisiz çalışma sınaması: "+(bad?tag(bad.reason):"tek sahte işlem doğrulanmadı")}: {})},pass?200:503);
+    const pass=!bad&&mockDeliveries===3&&checks.some(x=>x.status==="fulfilled"&&x.value.status==="completed");
+    return reply({pass,claimWinners:unique,mockDeliveries,externalPublications:0,...(!pass?{error:"Gönderisiz çalışma sınaması: "+(bad?tag(bad.reason):"kanal başına tek sahte işlem doğrulanmadı")}: {})},pass?200:503);
   }catch(e){return reply({pass:false,error:"Güvenlik sınaması ("+stage+"): "+tag(e),externalPublications:0},503);}
 }
 export const config={path:"/.netlify/functions/publisher-schedule-probe",rateLimit:{windowLimit:3,windowSize:60,aggregateBy:["ip","domain"]}};
