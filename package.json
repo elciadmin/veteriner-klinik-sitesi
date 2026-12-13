@@ -8,7 +8,7 @@
     "verify": "npm run test:blog-seo && npm run test:appointments && npm run test:publisher && npm run build && npm run test:security",
     "test:publisher": "node --test tests/publisher-rules.test.mjs tests/publisher-schedule.test.mjs tests/publisher-media-url.test.mjs tests/publisher-delivery-state.test.mjs tests/publisher-istanbul-time.test.mjs tests/publisher-scheduler.test.mjs tests/publisher-pagination.test.mjs tests/publisher-instagram-job.test.mjs tests/publisher-youtube.test.mjs tests/publisher-scheduled-dispatch.test.mjs tests/publisher-postgres-journal.test.mjs tests/publisher-due-index.test.mjs",
     "test:appointments": "node --test tests/appointment-validation.test.mjs",
-    "test:blog-seo": "node --test tests/blog-seo.test.mjs tests/site-seo.test.mjs"
+    "test:blog-seo": "node --test tests/blog-seo.test.mjs tests/site-seo.test.mjs tests/blog-video.test.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
