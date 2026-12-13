@@ -1,5 +1,5 @@
 import { getStore } from "@netlify/blobs";
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 const STORE_NAME = "elci-appointments-v1";
 const clean = (value, max = 500) => String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").trim().slice(0, max);
@@ -34,6 +34,30 @@ function validEmail(value) {
   return !COMMON_EMAIL_TYPOS.has(domain);
 }
 
+
+const ALLOWED_TIMES = new Set(["11:00–11:50","12:00–12:50","13:00–13:50","14:00–14:50","15:00–15:50","16:00–16:50","17:00–17:50"]);
+const ALLOWED_SERVICES = new Set(["Genel Muayene","Aşı & Koruyucu Sağlık","Kısırlaştırma Operasyonu","Diş & Ağız Sağlığı","Laboratuvar & Görüntüleme Yönlendirme","Laboratuvar (Kan/İdrar)","Cerrahi Değerlendirme","Diğer"]);
+
+function validRequestedDate(value, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + "T00:00:00Z");
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10) !== value) return false;
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone:"Europe/Istanbul", year:"numeric", month:"2-digit", day:"2-digit"
+  }).formatToParts(now);
+  const part = name => parts.find(p => p.type === name)?.value;
+  const today = Date.UTC(Number(part("year")), Number(part("month"))-1, Number(part("day")));
+  const days = (parsed.getTime() - today) / 86400000;
+  return days >= 3 && days <= 30;
+}
+
+function appointmentId(data) {
+  // A verified Forms event may be delivered more than once. Its submitted fields
+  // include the original request timestamp, which stays unchanged on redelivery.
+  const stable = JSON.stringify(Object.keys(data).sort().map(key => [key, data[key]]));
+  return "form-" + createHash("sha256").update(stable).digest("hex");
+}
+
 async function sendEmail(record) {
   const apiKey = process.env.RESEND_API_KEY;
   const to = process.env.APPOINTMENT_EMAIL_TO || "elcivetklinik@gmail.com";
@@ -56,7 +80,7 @@ export default {
     if (!formName && !looksLikeAppointment) return;
 
     const createdAt = new Date().toISOString();
-    const id = `${createdAt.replace(/[^0-9]/g,"").slice(0,14)}-${randomUUID()}`;
+    const id = appointmentId(data);
     const record = {
       id, createdAt, updatedAt:createdAt, status:"new",
       ownerName:clean(first(data,"ad","name"),120), phone:clean(first(data,"tel","phone"),40), email:clean(first(data,"email"),160),
@@ -77,8 +101,13 @@ export default {
       console.warn("Geçersiz telefon veya e-posta içeren randevu kaydı özel depoya aktarılmadı.");
       return;
     }
+    if (!validRequestedDate(record.requestedDate) || !ALLOWED_TIMES.has(record.requestedTime) || !ALLOWED_SERVICES.has(record.service)) {
+      console.warn("Geçersiz tarih, saat veya hizmet içeren randevu özel depoya aktarılmadı.");
+      return;
+    }
     const store = getStore({ name:STORE_NAME, consistency:"strong" });
-    await store.setJSON(`appointment/${id}`, record, { metadata:{ createdAt, status:"new" }, onlyIfNew:true });
+    const result = await store.setJSON(`appointment/${id}`, record, { metadata:{ createdAt, status:"new" }, onlyIfNew:true });
+    if (!result.modified) return;
     try { await sendEmail(record); } catch (error) { console.error("Randevu e-postası hatası:", error); }
   }
 };
