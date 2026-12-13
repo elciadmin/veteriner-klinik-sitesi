@@ -19,9 +19,17 @@ const SOURCES = {
 
 const excludedTop = new Set([
   ".git", ".github", ".netlify", "dist", "node_modules",
-  "content", "settings", "scripts", "netlify", "database", "integrated-systems",
+  "content", "settings", "scripts", "netlify", "database", "integrated-systems", "tests",
   "package.json", "package-lock.json", "netlify.toml", "README-YAYIN-SURUMU.md",
 ]);
+
+// Never publish local credentials or private keys, even from nested directories.
+function isPrivateBuildEntry(name) {
+  const lower = name.toLowerCase();
+  return /^\.env(?:\.|$)/.test(lower)
+    || [".git", ".github", ".netlify", ".npmrc", ".netrc", ".pypirc", ".ssh", ".aws", ".gnupg", ".ds_store", "id_rsa", "id_ed25519", "credentials.json", "service-account.json"].includes(lower)
+    || /\.(?:pem|key|p12|pfx|jks|keystore)$/.test(lower);
+}
 
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
   "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -257,6 +265,7 @@ async function readJsonFolder(folder) {
 async function copyTree(source, target, relative = "") {
   await fs.mkdir(target, { recursive: true });
   for (const entry of await fs.readdir(source, { withFileTypes: true })) {
+    if (isPrivateBuildEntry(entry.name)) continue;
     if (!relative && excludedTop.has(entry.name)) continue;
     if (entry.name.endsWith(".zip")) continue;
     const src = path.join(source, entry.name);
