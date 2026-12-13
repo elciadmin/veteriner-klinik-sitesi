@@ -19,7 +19,7 @@ const SOURCES = {
 
 const excludedTop = new Set([
   ".git", ".github", ".netlify", "dist", "node_modules",
-  "content", "settings", "scripts", "netlify", "database", "integrated-systems",
+  "content", "settings", "scripts", "netlify", "database", "integrated-systems", "tests",
   "package.json", "package-lock.json", "netlify.toml", "README-YAYIN-SURUMU.md",
 ]);
 
@@ -259,6 +259,8 @@ async function copyTree(source, target, relative = "") {
   for (const entry of await fs.readdir(source, { withFileTypes: true })) {
     if (!relative && excludedTop.has(entry.name)) continue;
     if (entry.name.endsWith(".zip")) continue;
+    // Never publish local environment files, repository metadata, or private keys.
+    if (/^(?:\.env(?:\..*)?|\.git|\.github|\.netlify|\.npmrc|\.pypirc|\.DS_Store)$/i.test(entry.name) || /\.(?:pem|key|p12|pfx)$/i.test(entry.name)) continue;
     const src = path.join(source, entry.name);
     const dst = path.join(target, entry.name);
     if (entry.isDirectory()) await copyTree(src, dst, path.join(relative, entry.name));
