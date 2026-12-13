@@ -40,7 +40,7 @@
   function card(post) {
     return `<article class="elci-blog-card">
       <a class="elci-blog-cover" href="${esc(url(post))}" aria-label="${esc(post.title)} yazısını oku">
-        <img src="${esc(image(post))}" alt="${esc(post.title)}" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
+        <img src="${esc(image(post))}" alt="${esc(post.coverAlt || (image(post).endsWith('elci-logo.png') ? 'Elçi Veteriner Kliniği logosu' : ''))}" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
       </a>
       <div class="elci-blog-body">
         <div class="elci-blog-meta">
@@ -72,9 +72,10 @@
     if (pages <= 1) { pagination.innerHTML = ''; return; }
     pagination.innerHTML = Array.from({ length: pages }, (_, index) => {
       const page = index + 1;
-      return `<button type="button" class="${page === activePage ? 'active' : ''}" data-page="${page}" aria-label="${page}. sayfa">${page}</button>`;
+      return `<a href="/blog.html${page > 1 ? `?page=${page}` : ''}" class="${page === activePage ? 'active' : ''}" data-page="${page}" aria-label="${page}. sayfa"${page === activePage ? ' aria-current="page"' : ''}>${page}</a>`;
     }).join('');
-    pagination.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+    pagination.querySelectorAll('a').forEach(button => button.addEventListener('click', (event) => {
+      event.preventDefault();
       activePage = Number(button.dataset.page) || 1;
       render();
       root.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -114,6 +115,18 @@
 
   search?.addEventListener('input', () => { activePage = 1; render(); });
 
+  // The server embeds only the active public card fields. Hydrate filters without a second API request.
+  const initial=document.getElementById('elciBlogInitial');
+  if(initial){
+    try{
+      const data=JSON.parse(initial.textContent);
+      if(!Array.isArray(data.posts))throw new Error('Invalid initial posts');
+      posts=data.posts.filter(isActive);
+      activePage=Number(data.page)||1;
+      renderFilters();renderSidebar();render();
+      return;
+    }catch{/* Retain the ordinary public API fallback. */}
+  }
   Promise.all([
     fetch(root.dataset.json || '/assets/data/blog.json', { cache: 'no-store' })
       .then(response => response.ok ? response.json() : []),
@@ -128,7 +141,7 @@
       published: true,
       date: item.data?.date || item.publish_at,
       dateLabel: item.data?.dateLabel || (item.publish_at ? new Date(item.publish_at).toLocaleDateString('tr-TR') : ''),
-      url: item.data?.url || `/blog-post.html?slug=${encodeURIComponent(item.slug)}`,
+      url: `/blog-post.html?slug=${encodeURIComponent(item.slug)}`,
       _runtime: true
     }));
     const merged = new Map(local.map(post => [post.slug || post.id || post.title, post]));

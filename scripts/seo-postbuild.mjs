@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
+import { PUBLIC_PAGES, optimizePublicPage } from "./site-seo-guard.mjs";
 
 const DIST = path.resolve("dist");
 const OLD_ORIGIN = "https://elciveteriner.com";
@@ -98,7 +99,26 @@ async function main() {
     }
   }
 
-  console.log(`[seo-postbuild] Primary origin: ${PRIMARY_ORIGIN}; updated ${changed} generated file(s).`);
+  const inventory={};
+  const titles=new Set(), descriptions=new Set();
+  for(const file of Object.keys(PUBLIC_PAGES)){
+    const full=path.join(DIST,file);
+    const source=await fs.readFile(full,"utf8");
+    const result=await optimizePublicPage(source,file,DIST);
+    if(titles.has(result.title)||descriptions.has(result.description))throw Error("Duplicate public SEO title or description: "+file);
+    titles.add(result.title);descriptions.add(result.description);
+    inventory[PUBLIC_PAGES[file]]=result.images;
+    await fs.writeFile(full,result.html,"utf8");
+  }
+  // These generated modules are bundled only in the public SEO functions, not served as pages.
+  const target=path.resolve("netlify/functions/_lib");
+  await fs.mkdir(target,{recursive:true});
+  const listing=await fs.readFile(path.join(DIST,"blog.html"),"utf8");
+  if(!listing.includes('<p class="muted">Yazılar yükleniyor…</p>'))throw Error("Blog listing placeholder missing");
+  await fs.writeFile(path.join(target,"blog-list-template.mjs"),"export const LIST_TEMPLATE = "+JSON.stringify(listing)+";\n");
+  await fs.writeFile(path.join(target,"site-image-inventory.mjs"),"export const SITE_IMAGES = "+JSON.stringify(inventory)+";\n");
+  console.log("[site-seo] Verified "+titles.size+" unique public page titles, canonical URLs, descriptions and H1s; "+new Set(Object.values(inventory).flat()).size+" distinct local images.");
+  console.log("[seo-postbuild] Primary origin: "+PRIMARY_ORIGIN+"; updated "+changed+" generated file(s).");
 }
 
 await main();
