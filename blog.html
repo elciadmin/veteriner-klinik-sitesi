@@ -213,6 +213,16 @@
     .yt-card:hover .yt-thumb img{transform:scale(1.035)}
     .yt-meta{padding:15px;color:#ecfbff;font-size:.86rem;line-height:1.5}
     .youtube-note{display:block;margin-top:14px;color:#c9e9ed;font-size:.78rem}
+    .youtube-placeholder{grid-column:1/-1;min-height:64px;color:inherit}
+    .yt-box{position:relative;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#1b1132}
+    .yt-preview{position:relative;display:flex;width:100%;height:100%;align-items:center;justify-content:center;border:0;padding:0;background:#1b1132;color:#fff;cursor:pointer}
+    .yt-preview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+    .yt-preview-label{position:relative;z-index:1;display:flex;align-items:center;gap:.5rem;padding:.65rem 1rem;background:#271045;color:#fff;border:2px solid #fff;border-radius:999px;font-weight:700}
+    .yt-preview:focus-visible,.yt-controls button:focus-visible{outline:3px solid #f2d1ff;outline-offset:-4px}
+    .yt-box iframe{width:100%;height:100%;border:0;display:block}
+    .yt-controls{display:flex;justify-content:center;align-items:center;gap:1rem;margin-top:1.25rem}
+    .yt-controls[hidden]{display:none}
+    .yt-controls button:disabled{opacity:.6;cursor:default}
 
     /* Alt CTA */
     .closing-cta{padding:0 0 86px;background:#fff}
@@ -1198,8 +1208,10 @@
 </div>
 <a class="btn ghost youtube-link" href="https://www.youtube.com/@El%C3%A7iveterinerklini%C4%9Fi" rel="noopener" target="_blank"><i class="fa-brands fa-youtube"></i> Kanalı Aç</a>
 </div>
-<div class="yt-strip" id="ytStrip"></div>
-<small class="youtube-note">Videolar YouTube kanalımızdan otomatik olarak yüklenir.</small>
+<div class="yt-strip" id="ytStrip" aria-live="polite"><p class="youtube-placeholder">Kanalımızdaki videolar bu bölüme geldiğinizde yüklenir.</p></div>
+<div class="yt-controls" id="ytControls" hidden><button type="button" class="btn ghost" id="ytPrev" aria-label="Önceki videolar">Önceki</button><span id="ytPage" aria-live="polite"></span><button type="button" class="btn ghost" id="ytNext" aria-label="Sonraki videolar">Sonraki</button></div>
+<noscript><p><a class="btn ghost" href="https://www.youtube.com/@El%C3%A7iveterinerklini%C4%9Fi">Videoları YouTube üzerinde izleyin</a></p></noscript>
+<small class="youtube-note">Videoyu oynatmak için önizlemesine dokunun. Oynatıcı yalnızca seçiminizle yüklenir.</small>
 </div>
 </section>
 <section class="closing-cta">
@@ -1317,7 +1329,7 @@
     }
   }
   </script>
-<script defer="" src="/assets/js/main.js?v=18"></script>
+<script defer="" src="/assets/js/blog-video.js?v=20261214"></script>
 <script defer="" src="/assets/js/blog.js?v=20260721"></script>
 
 
