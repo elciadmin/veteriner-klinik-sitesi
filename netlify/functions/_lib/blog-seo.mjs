@@ -95,7 +95,7 @@ export function renderArticle(item,related=[]){
   const links=related.filter(x=>active(x)&&x.slug!==item.slug).slice(0,3);
   if(links.length)body+='<section><h2>İlgili yazılar</h2><ul>'+links.map(x=>'<li><a href="'+escape(postUrl(x.slug))+'">'+escape(x.data.title)+'</a></li>').join("")+"</ul></section>";
   const values={TITLE:escape(seoTitle.includes(BRAND)?seoTitle:seoTitle+" | "+BRAND),DESCRIPTION:escape(desc),HEAD:head,H1:escape(title),CATEGORY:escape(d.category||"Genel"),DATE:escape(publishedText),AUTHOR:escape(author),SUMMARY:text(d.summary)?'<p class="elci-seo-summary">'+escape(d.summary)+'</p>':"",COVER:cover&&(!visual||!array(d.editorialSections).some(b=>["image","split","gallery","cards"].includes(b?.type)))?figure(cover,true,"blog-article-cover"):"",CONTENT:body};
-  return TEMPLATE.replace(/__ELCI_([A-Z]+)__/g,(_,k)=>values[k]??"");
+  return TEMPLATE.replace(/__ELCI_([A-Z0-9]+)__/g,(_,k)=>values[k]??"");
 }
 export function sitemap(items){
   const entries=STATIC.map(p=>"<url><loc>"+escape(ORIGIN+p)+"</loc></url>");
