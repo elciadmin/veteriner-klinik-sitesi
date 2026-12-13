@@ -19,7 +19,7 @@ const SOURCES = {
 
 const excludedTop = new Set([
   ".git", ".github", ".netlify", "dist", "node_modules",
-  "content", "settings", "scripts", "netlify", "database", "integrated-systems",
+  "content", "settings", "scripts", "netlify", "database", "integrated-systems", "tests",
   "package.json", "package-lock.json", "netlify.toml", "README-YAYIN-SURUMU.md",
 ]);
 

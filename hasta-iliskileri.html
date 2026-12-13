@@ -1002,6 +1002,7 @@
 <div class="form-shell">
 <form class="form" data-netlify="true" method="POST" name="memnuniyet" netlify-honeypot="bot-field">
 <input name="form-name" type="hidden" value="memnuniyet"/>
+<input name="subject" type="hidden" value="Elçi – Yeni Hasta Sahibi Geri Bildirimi (%{submissionId})"/>
 <p style="display:none"><label>Bot alanı: <input name="bot-field"/></label></p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--gap)">
 <select name="puan" required="">
@@ -1059,6 +1060,7 @@
 <div class="form-shell">
 <form class="form" data-netlify="true" method="POST" name="sikayet-oneri" netlify-honeypot="bot-field">
 <input name="form-name" type="hidden" value="sikayet-oneri"/>
+<input name="subject" type="hidden" value="Elçi – Yeni Şikâyet veya Öneri (%{submissionId})"/>
 <p style="display:none"><label>Bot alanı: <input name="bot-field"/></label></p>
 <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--gap)">
 <input autocomplete="name" name="ad" placeholder="Ad Soyad" required="" type="text"/>
@@ -1732,8 +1734,7 @@
           reviewThanksModal.showModal();
         }catch(err){
           console.error('Memnuniyet formu AJAX gönderimi başarısız:', err);
-          if (feedbackStatus) feedbackStatus.textContent = 'Standart gönderim sayfasına yönlendiriliyorsunuz…';
-          HTMLFormElement.prototype.submit.call(feedbackForm);
+          if (feedbackStatus) feedbackStatus.textContent = 'Gönderim sonucu doğrulanamadı. Aynı geri bildirimi hemen yeniden göndermeyin; gerekirse kliniğimizle iletişime geçin.';
           return;
         }finally{
           if (submit){ submit.disabled = false; submit.removeAttribute('aria-busy'); }
