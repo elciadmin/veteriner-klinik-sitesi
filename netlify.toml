@@ -11,6 +11,12 @@
 
 # Keep established article URLs and the submitted sitemap URL.
 [[redirects]]
+  from = "/blog.html"
+  to = "/.netlify/functions/blog-listing"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/blog-post.html"
   to = "/.netlify/functions/blog-article"
   status = 200
@@ -143,4 +149,4 @@
 
 # Require regression checks before preview publication.
 [context.deploy-preview]
-  command = "npm run verify"
+  command = "npm run verify && node scripts/seo-live-api-check.mjs"

@@ -97,8 +97,9 @@ export function renderArticle(item,related=[]){
   const values={TITLE:escape(seoTitle.includes(BRAND)?seoTitle:seoTitle+" | "+BRAND),DESCRIPTION:escape(desc),HEAD:head,H1:escape(title),CATEGORY:escape(d.category||"Genel"),DATE:escape(publishedText),AUTHOR:escape(author),SUMMARY:text(d.summary)?'<p class="elci-seo-summary">'+escape(d.summary)+'</p>':"",COVER:cover&&(!visual||!array(d.editorialSections).some(b=>["image","split","gallery","cards"].includes(b?.type)))?figure(cover,true,"blog-article-cover"):"",CONTENT:body};
   return TEMPLATE.replace(/__ELCI_([A-Z0-9]+)__/g,(_,k)=>values[k]??"");
 }
-export function sitemap(items){
-  const entries=STATIC.map(p=>"<url><loc>"+escape(ORIGIN+p)+"</loc></url>");
+export function sitemap(items,siteImages={}){
+  const imgXml=url=>"<image:image><image:loc>"+escape(url)+"</image:loc></image:image>";
+  const entries=STATIC.map(p=>"<url><loc>"+escape(ORIGIN+p)+"</loc>"+array(siteImages[p]).map(safeUrl).filter(Boolean).map(imgXml).join("")+"</url>");
   const seen=new Set();
   for(const item of array(items).filter(x=>active(x))){
     if(seen.has(item.slug))continue;seen.add(item.slug);
@@ -126,11 +127,11 @@ export async function articleHandler(event,fetcher=fetch){
     return response(200,event.httpMethod==="HEAD"?"":renderArticle(item));
   }catch{return response(503,errorPage("İçerik geçici olarak yüklenemedi"));}
 }
-export async function sitemapHandler(event,fetcher=fetch){
+export async function sitemapHandler(event,fetcher=fetch,siteImages={}){
   if(!["GET","HEAD"].includes(event.httpMethod))return response(405,"Method not allowed","text/plain");
   try{
     const result=await fetchPublic("/content?type=blog",fetcher);
     if(!Array.isArray(result?.items))throw Error("Invalid list");
-    return response(200,event.httpMethod==="HEAD"?"":sitemap(result.items),"application/xml; charset=utf-8");
+    return response(200,event.httpMethod==="HEAD"?"":sitemap(result.items,siteImages),"application/xml; charset=utf-8");
   }catch{return response(503,"Site haritası geçici olarak kullanılamıyor.","text/plain; charset=utf-8");}
 }

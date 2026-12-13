@@ -796,7 +796,7 @@
       ${contentModeSelector(mode)}
       ${mode==='visual'?visualContentSection(data):mode==='standard'?standardContentSection(data):`<section class="form-card mode-waiting"><i class="fa-solid fa-arrow-up"></i><h2>Yazı yapısını seçin</h2><p>Seçiminizden sonra yalnızca kullanacağınız içerik alanları açılacak.</p></section>`}
       ${blogInlinePreview(data)}
-      <details class="advanced"><summary>SEO ve gelişmiş ayarlar</summary><div class="advanced-body"><div class="form-grid">${selectField('relatedService','Yazı sonunda önerilecek hizmet (isteğe bağlı)',data.relatedService||'',[{label:'Hizmet önerme',value:''},...RELATED_SERVICES],'Yazıyı Hizmetler sayfasına taşımaz; yalnızca yazının sonunda bağlantı önerir.',true)}${inputField('advanced.slug','Özel bağlantı adı',adv.slug||'','text','Boş bırakırsanız başlıktan otomatik oluşturulur.',true)}${inputField('advanced.seoTitle','Google başlığı',adv.seoTitle||'','text','Boşsa yazı başlığı kullanılır.',true)}${textField('advanced.seoDescription','Google açıklaması',adv.seoDescription||'','Boşsa kısa açıklama kullanılır.',true,3)}${inputField('advanced.youtubeId','YouTube video kimliği',adv.youtubeId||'','text','İsteğe bağlı.')}${inputField('advanced.author','Yazar',adv.author||'Elçi Veteriner Kliniği')}</div></div></details>`;
+      <details class="advanced"><summary>SEO ve gelişmiş ayarlar</summary><div class="advanced-body"><div class="form-grid">${selectField('relatedService','Yazı sonunda önerilecek hizmet (isteğe bağlı)',data.relatedService||'',[{label:'Hizmet önerme',value:''},...RELATED_SERVICES],'Yazıyı Hizmetler sayfasına taşımaz; yalnızca yazının sonunda bağlantı önerir.',true)}${inputField('advanced.slug','Özel bağlantı adı',adv.slug||'','text','Boş bırakırsanız başlıktan otomatik oluşturulur.',true)}${inputField('advanced.seoTitle','Google başlığı',adv.seoTitle||'','text','Boşsa yazı başlığı kullanılır.',true)}${textField('advanced.seoDescription','Google açıklaması',adv.seoDescription||'','Boşsa kısa açıklama kullanılır.',true,3)}${inputField('advanced.youtubeId','YouTube video kimliği',adv.youtubeId||'','text','İsteğe bağlı.')}${inputField('advanced.author','Yazar',adv.author||'Elçi Veteriner Kliniği')}${textField('faqDraft','Sık sorulan sorular (isteğe bağlı)',(data.faq||[]).map(x=>`${x.question} | ${x.answer}`).join('\n'),'Her satırda Soru | Yanıt. Yalnızca yazıyla ilgili, doğru ve görünür sorular ekleyin.',true,5)}</div></div></details>`;
   }
 
   function renderEditorialBlock(block,index,total) {
@@ -994,6 +994,7 @@
     const set=(key,value)=>{if(key.includes('.')){const[a,b]=key.split('.');data[a]=data[a]||{};data[a][b]=value;}else data[key]=value;};
     [...fd.entries()].forEach(([key,value])=>{if(boolNames.includes(key)||key==='tags'||key.startsWith('block.')||key.startsWith('block-image-'))return;set(key,value);});
     if(name==='blog'){
+      if(fd.has('faqDraft')){data.faq=String(fd.get('faqDraft')||'').split(/\r?\n/).map(line=>{const i=line.indexOf('|');return i<0?null:{question:line.slice(0,i).trim(),answer:line.slice(i+1).trim()};}).filter(x=>x&&x.question&&x.answer).slice(0,12);delete data.faqDraft;}
       data.tags=fd.getAll('tags').slice(0,8);data.date=fromInputDateTime(fd.get('date'));data.unpublishAt=fromInputDateTime(fd.get('unpublishAt'));
       data.contentMode=fd.get('contentMode')||blogContentMode(data);
       data.editorialSections=clone(state.edit.data.editorialSections||[]);
@@ -1021,6 +1022,18 @@
     if(name!=='announcements'&&!String(data.title||'').trim())return'Başlık alanını doldurun.';
     if(name==='announcements'&&!isDraft&&!String(data.message||'').trim())return'Duyuru metnini yazın.';
     if(name==='blog'&&!isDraft&&!String(data.summary||'').trim())return'Kısa açıklamayı yazın.';
+    if(name==='blog'&&['publish','schedule'].includes(action)){
+      const names=[data.title,data.advanced?.seoTitle,data.advanced?.seoDescription];
+      if(names.some(x=>/meram\s+veteriner\s+klini[ğg][iı]/iu.test(String(x||''))))return'Başlıkta veya Google açıklamasında başka klinikle karışabilecek isim kullanmayın. Elçi Veteriner Kliniği — Meram / Konya biçimini kullanın.';
+      const media=[];
+      if(data.cover)media.push({image:data.cover,alt:data.coverAlt});
+      for(const block of data.editorialSections||[]){
+        if(['image','split'].includes(block.type)&&block.image)media.push(block);
+        if(block.type==='gallery')media.push(...(block.images||[]).filter(x=>x?.image));
+        if(block.type==='cards')media.push(...(block.items||[]).filter(x=>x?.image));
+      }
+      if(media.some(x=>!String(x.alt||'').trim()))return'Yayımlamadan önce her bilgi taşıyan görsel için gerçek içeriğini anlatan alternatif metin girin.';
+    }
     if(name==='blog'&&!isDraft){
       const mode=blogContentMode(data);
       if(!mode)return'Önce “Sadece metin” veya “Görselli ve bölümlü yazı” yapısını seçin.';

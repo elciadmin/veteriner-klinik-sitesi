@@ -1,2 +1,3 @@
 import { sitemapHandler } from "./_lib/blog-seo.mjs";
-export const handler = event => sitemapHandler(event);
+import { SITE_IMAGES } from "./_lib/site-image-inventory.mjs";
+export const handler = event => sitemapHandler(event,fetch,SITE_IMAGES);
