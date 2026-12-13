@@ -40,7 +40,7 @@
   function card(post) {
     return `<article class="elci-blog-card">
       <a class="elci-blog-cover" href="${esc(url(post))}" aria-label="${esc(post.title)} yazısını oku">
-        <img src="${esc(image(post))}" alt="${esc(post.title)}" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
+        <img src="${esc(image(post))}" alt="${esc(post.coverAlt || (image(post).endsWith('elci-logo.png') ? 'Elçi Veteriner Kliniği logosu' : ''))}" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
       </a>
       <div class="elci-blog-body">
         <div class="elci-blog-meta">
@@ -128,7 +128,7 @@
       published: true,
       date: item.data?.date || item.publish_at,
       dateLabel: item.data?.dateLabel || (item.publish_at ? new Date(item.publish_at).toLocaleDateString('tr-TR') : ''),
-      url: item.data?.url || `/blog-post.html?slug=${encodeURIComponent(item.slug)}`,
+      url: `/blog-post.html?slug=${encodeURIComponent(item.slug)}`,
       _runtime: true
     }));
     const merged = new Map(local.map(post => [post.slug || post.id || post.title, post]));

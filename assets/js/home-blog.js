@@ -20,7 +20,7 @@
     const cover = post.cover || '/assets/img/uploads/elci-logo.png';
     return `<article class="elci-blog-card home-blog-card">
       <a class="elci-blog-cover" href="${esc(post.url || '/blog.html')}" aria-label="${esc(post.title)} yazısını oku">
-        <img src="${esc(cover)}" alt="" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
+        <img src="${esc(cover)}" alt="${esc(post.coverAlt || (cover.endsWith('elci-logo.png') ? 'Elçi Veteriner Kliniği logosu' : ''))}" loading="lazy" decoding="async" onerror="this.src='/assets/img/uploads/elci-logo.png'">
       </a>
       <div class="elci-blog-body">
         <div class="elci-blog-meta"><span>${esc(post.category || 'Sağlık Rehberi')}</span><span>${esc(post.dateLabel || '')}</span></div>
@@ -45,14 +45,14 @@
       published: true,
       date: item.data?.date || item.publish_at,
       dateLabel: item.data?.dateLabel || (item.publish_at ? new Date(item.publish_at).toLocaleDateString('tr-TR') : ''),
-      url: item.data?.url || `/blog-post.html?slug=${encodeURIComponent(item.slug)}`
+      url: `/blog-post.html?slug=${encodeURIComponent(item.slug)}`
     }));
     const merged = new Map(local.map(post => [post.slug || post.id || post.title, post]));
     runtime.forEach(post => merged.set(post.slug || post.id || post.title, post));
     const visible = [...merged.values()].filter(isVisible);
     const newest = [...visible].sort((a,b) => new Date(b.date || 0) - new Date(a.date || 0))[0];
     const posts = newest ? [newest, ...visible.filter(post => post !== newest)
-      .sort((a,b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || new Date(b.date || 0) - new Date(a.date || 0))].slice(0, 3) : [];
+      .sort((a,b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || new Date(b.date || 0) - new Date(a.date || 0))].slice(0, 4) : [];
     grid.innerHTML = posts.length
       ? posts.map(card).join('')
       : '<div class="home-blog-empty"><strong>Yeni sağlık notlarımız hazırlanıyor.</strong><span>Yakında burada yayınlanacak.</span></div>';

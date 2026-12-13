@@ -9,6 +9,19 @@
 [functions]
   node_bundler = "esbuild"
 
+# Keep established article URLs and the submitted sitemap URL.
+[[redirects]]
+  from = "/blog-post.html"
+  to = "/.netlify/functions/blog-article"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/sitemap.xml"
+  to = "/.netlify/functions/blog-sitemap"
+  status = 200
+  force = true
+
 [[redirects]]
   from = "/about"
   to = "/about.html"
