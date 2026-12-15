@@ -36,21 +36,54 @@ export function images(data) {
 }
 function inline(s){
   // Parse only limited Markdown, never accept raw HTML or javascript: links.
-  return String(s||"").split(/(\[[^\]\n]+\]\([^\s)]+\)|\*\*[^*\n]+\*\*)/g).map(part=>{
+  return String(s||"").split(/(\[[^\]\n]+\]\([^\s)]+\)|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/g).map(part=>{
     const link=part.match(/^\[([^\]]+)\]\(([^)]+)\)$/);
-    if(link){const url=safeUrl(link[2]);return url?'<a href="'+escape(url)+'">'+escape(link[1])+'</a>':escape(link[1]);}
+    if(link){const url=/^(?:tel:\+?[0-9]{3,15}|#[\p{L}\p{N}_-]+)$/u.test(link[2])?link[2]:safeUrl(link[2]);return url?'<a href="'+escape(url)+'">'+escape(link[1])+'</a>':escape(link[1]);}
     if(/^\*\*[^*]+\*\*$/.test(part))return "<strong>"+escape(part.slice(2,-2))+"</strong>";
+    if(/^\*[^*]+\*$/.test(part))return "<em>"+escape(part.slice(1,-1))+"</em>";
     return escape(part);
   }).join("");
+}
+// Only parse complete, rectangular pipe tables. Escape every cell via inline().
+function cells(line){
+  const row=line?.trim()||"";
+  if(!row.includes("|")) return [];
+  return row.replace(/^\||\|$/g,"").split(/(?<!\\)\|/).map(x=>x.trim().replace(/\\\|/g,"|"));
+}
+function readTable(lines,i){
+  const header=cells(lines[i]), rule=cells(lines[i+1]);
+  if(!header.length || rule.length!==header.length || !rule.every(x=>/^:?-{3,}:?$/.test(x)))return;
+  const render=(row,tag)=>"<tr>"+row.map((v,j)=>{
+    const align=rule[j].endsWith(":")?(rule[j].startsWith(":")?"center":"right"):"left";
+    return "<"+tag+(tag==="th"?' scope="col"':'')+' style="text-align:'+align+'">'+inline(v)+"</"+tag+">";
+  }).join("")+"</tr>";
+  let end=i+2;
+  const rows=[];
+  while(end<lines.length){
+    const row=cells(lines[end]);
+    if(row.length!==header.length)break;
+    rows.push(render(row,"td"));
+    end++;
+  }
+  if(!rows.length)return;
+  return {end,html:'<div class="elci-table" tabindex="0" role="region" aria-label="Veri tablosu"><table><thead>'+
+    render(header,"th")+"</thead><tbody>"+rows.join("")+"</tbody></table></div>"};
 }
 export function rich(value){
   const blocks=[];let para=[],list=[],listType="";
   function flushPara(){if(para.length)blocks.push("<p>"+para.map(inline).join(" ")+"</p>");para=[];}
   function flushList(){if(list.length)blocks.push("<"+listType+">"+list.map(x=>"<li>"+inline(x)+"</li>").join("")+"</"+listType+">");list=[];listType="";}
-  for(const raw of text(value).split(/\r?\n/)){
-    const line=raw.trim(), h=line.match(/^(#{1,3})\s+(.+)$/), li=line.match(/^([-*]|\d+[.)])\s+(.+)$/);
+  const lines=text(value).split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){
+    const raw=lines[i];
+    if(raw.includes("|")){
+      const table=readTable(lines,i);
+      if(table){flushPara();flushList();blocks.push(table.html);i=table.end-1;continue;}
+    }
+    if(raw.trim()==="---"){flushPara();flushList();blocks.push("<hr>");continue;}
+    const line=raw.trim(), h=line.match(/^(#{1,6})\s+(.+)$/), li=line.match(/^([-*]|\d+[.)])\s+(.+)$/);
     if(!line){flushPara();flushList();continue;}
-    if(h){flushPara();flushList();const n=h[1].length===3?3:2;blocks.push("<h"+n+">"+inline(h[2])+"</h"+n+">");continue;}
+    if(h){flushPara();flushList();const n=Math.max(2,h[1].length);blocks.push("<h"+n+">"+inline(h[2])+"</h"+n+">");continue;}
     if(li){flushPara();const kind=/^\d/.test(li[1])?"ol":"ul";if(listType!==kind)flushList();listType=kind;list.push(li[2]);continue;}
     flushList();if(line.startsWith("> ")){flushPara();blocks.push("<blockquote>"+inline(line.slice(2))+"</blockquote>");continue;}para.push(line);
   }
@@ -83,7 +116,19 @@ export function renderArticle(item,related=[]){
   const published=date(item.publish_at||d.date), modified=date(d.updatedAt), publishedText=published?new Date(published).toLocaleDateString("tr-TR",{timeZone:"Europe/Istanbul",day:"numeric",month:"long",year:"numeric"}):"";
   const schema={"@context":"https://schema.org","@graph":[{"@type":"BlogPosting","@id":url+"#article",headline:title,description:desc,url,mainEntityOfPage:{"@type":"WebPage","@id":url},image:imgs.length?imgs.map(x=>x.url):undefined,datePublished:published,dateModified:modified&&(!published||modified>=published)?modified:published,inLanguage:"tr-TR",author:{"@type":author===BRAND?"Organization":"Person",name:author},publisher:{"@type":"Organization","@id":ORIGIN+"/#klinik",name:BRAND,url:ORIGIN+"/",logo:{"@type":"ImageObject",url:LOGO}}}]};
   if(questions.length)schema["@graph"].push({"@type":"FAQPage","@id":url+"#faq",mainEntity:questions.map(x=>({"@type":"Question",name:x.question,acceptedAnswer:{"@type":"Answer",text:x.answer}}))});
-  const head='<link rel="canonical" href="'+escape(url)+'"><meta property="og:type" content="article"><meta property="og:title" content="'+escape(title)+'"><meta property="og:description" content="'+escape(desc)+'"><meta property="og:url" content="'+escape(url)+'"><meta property="og:image" content="'+escape(imgs[0]?.url||LOGO)+'"><script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+"</script>";
+  schema["@graph"].push({"@type":"BreadcrumbList","@id":url+"#breadcrumb",
+    itemListElement:["Ana Sayfa","Blog",title].map((name,i)=>({
+      "@type":"ListItem",position:i+1,name,item:[ORIGIN+"/",ORIGIN+"/blog.html",url][i]
+    }))});
+  const styles=`<style>
+    .blog-article-shell,.blog-article,.blog-article-content{min-width:0;overflow-wrap:anywhere}
+    .blog-article-content .elci-table{max-width:100%;overflow-x:auto;margin:1.5rem 0}
+    .elci-table table{width:100%;border-collapse:collapse;font-size:1rem;line-height:1.5}
+    .elci-table th,.elci-table td{min-width:9rem;padding:.75rem;vertical-align:top;border:1px solid #cfdfdf}
+    .elci-table th{background:#164c54;color:white}
+    .elci-table tr:nth-child(even) td{background:#eff7f7;color:#153638}
+  </style>`;
+  const head=styles+'<link rel="canonical" href="'+escape(url)+'"><meta property="og:type" content="article"><meta property="og:title" content="'+escape(title)+'"><meta property="og:description" content="'+escape(desc)+'"><meta property="og:url" content="'+escape(url)+'"><meta property="og:image" content="'+escape(imgs[0]?.url||LOGO)+'"><script type="application/ld+json">'+JSON.stringify(schema).replace(/</g,"\\u003c")+"</script>";
   const cover=imgs.find(x=>x.url===safeUrl(d.cover));
   const visual=d.contentMode==="visual"||(!text(d.content)&&array(d.editorialSections).length>0);
   let body=visual?editorial(d,imgs):rich(d.content||d.body);
