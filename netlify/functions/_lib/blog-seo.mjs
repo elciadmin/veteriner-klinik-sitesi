@@ -76,6 +76,12 @@ export function rich(value){
   const lines=text(value).split(/\r?\n/);
   for(let i=0;i<lines.length;i++){
     const raw=lines[i];
+    const graphic=raw.trim().match(/^!\[([^\]\n]{1,300})\]\((\/blog-figures\/[a-f0-9]{64}\/[a-z0-9-]+\.png)\)$/);
+    if(graphic){
+      flushPara();flushList();
+      blocks.push('<figure style="margin:1rem 0"><img src="'+escape(graphic[2])+'" alt="'+escape(graphic[1])+'" style="display:block;width:100%;height:auto"></figure>');
+      continue;
+    }
     if(raw.includes("|")){
       const table=readTable(lines,i);
       if(table){flushPara();flushList();blocks.push(table.html);i=table.end-1;continue;}
@@ -139,7 +145,7 @@ export function renderArticle(item,related=[]){
   body+='<aside class="elci-seo-local"><h2>Elçi Veteriner Kliniği — Meram / Konya</h2><p>Bu içerik bilgilendirme amaçlıdır; muayene, tanı ve hastaya özel tedavi planının yerini tutmaz.</p><p>Havzan Mah. Yeni Meram Cad. No:17/1, Meram / Konya. Her gün 09:00–21:00.</p><p><a href="tel:+903323223220">0332 322 32 20</a> · <a href="/hasta-iliskileri.html#online-randevu">Randevu talebi</a> · <a href="/hizmetler.html">Hizmetlerimiz</a></p></aside>';
   const links=related.filter(x=>active(x)&&x.slug!==item.slug).slice(0,3);
   if(links.length)body+='<section><h2>İlgili yazılar</h2><ul>'+links.map(x=>'<li><a href="'+escape(postUrl(x.slug))+'">'+escape(x.data.title)+'</a></li>').join("")+"</ul></section>";
-  const values={TITLE:escape(seoTitle.includes(BRAND)?seoTitle:seoTitle+" | "+BRAND),DESCRIPTION:escape(desc),HEAD:head,H1:escape(title),CATEGORY:escape(d.category||"Genel"),DATE:escape(publishedText),AUTHOR:escape(author),SUMMARY:text(d.summary)?'<p class="elci-seo-summary">'+escape(d.summary)+'</p>':"",COVER:cover&&(!visual||!array(d.editorialSections).some(b=>["image","split","gallery","cards"].includes(b?.type)))?figure(cover,true,"blog-article-cover"):"",CONTENT:body};
+  const values={TITLE:escape(seoTitle.includes(BRAND)||seoTitle.endsWith(" | Elçi Veteriner")?seoTitle:seoTitle+" | "+BRAND),DESCRIPTION:escape(desc),HEAD:head,H1:escape(title),CATEGORY:escape(d.category||"Genel"),DATE:escape(publishedText),AUTHOR:escape(author),SUMMARY:text(d.summary)?'<p class="elci-seo-summary">'+escape(d.summary)+'</p>':"",COVER:cover&&(!visual||!array(d.editorialSections).some(b=>["image","split","gallery","cards"].includes(b?.type)))?figure(cover,true,"blog-article-cover"):"",CONTENT:body};
   return TEMPLATE.replace(/__ELCI_([A-Z0-9]+)__/g,(_,k)=>values[k]??"");
 }
 export function sitemap(items,siteImages={}){
@@ -180,3 +186,4 @@ export async function sitemapHandler(event,fetcher=fetch,siteImages={}){
     return response(200,event.httpMethod==="HEAD"?"":sitemap(result.items,siteImages),"application/xml; charset=utf-8");
   }catch{return response(503,"Site haritası geçici olarak kullanılamıyor.","text/plain; charset=utf-8");}
 }
+

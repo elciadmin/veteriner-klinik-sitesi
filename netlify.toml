@@ -9,6 +9,15 @@
 [functions]
   node_bundler = "esbuild"
 
+[functions."blog-figure"]
+  included_files = ["netlify/functions/_lib/figures/*.png.enc"]
+
+[[redirects]]
+  from = "/blog-figures/:key/:file"
+  to = "/.netlify/functions/blog-figure?file=:file&key=:key"
+  status = 200
+  force = true
+
 # Keep established article URLs and the submitted sitemap URL.
 [[redirects]]
   from = "/blog.html"
@@ -150,3 +159,4 @@
 # Require regression checks before preview publication.
 [context.deploy-preview]
   command = "npm run verify && node scripts/seo-live-api-check.mjs"
+
