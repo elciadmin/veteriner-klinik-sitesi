@@ -12,7 +12,7 @@
   const modalBackdrop = $('#modalBackdrop');
   const hiddenFileInput = $('#hiddenFileInput');
 
-  const BLOG_CATEGORIES = ['Koruyucu Sağlık','Kedi Sağlığı','Köpek Sağlığı','Cerrahi ve Operasyonlar','Ağız ve Diş Sağlığı','İç Hastalıkları','Acil Durumlar','Beslenme ve Günlük Bakım','Davranış','Mevsimsel Sağlık','Yavru ve Yaşlı Bakımı','Klinik Duyuruları'];
+  const BLOG_CATEGORIES = ['Koruyucu Sağlık','Koruyucu Veteriner Hekimlik','Kedi Sağlığı','Köpek Sağlığı','Cerrahi ve Operasyonlar','Ağız ve Diş Sağlığı','İç Hastalıkları','Acil Durumlar','Beslenme ve Günlük Bakım','Davranış','Mevsimsel Sağlık','Yavru ve Yaşlı Bakımı','Klinik Duyuruları'];
   const SPECIES = ['Genel','Kedi','Köpek','Kedi ve Köpek'];
   const BLOG_TAGS = ['Aşı','Karma Aşı','Kuduz Aşısı','Lösemi Aşısı','Bronşin Aşısı','Aşı Takvimi','Hatırlatma Dozu','İç Parazit','Dış Parazit','Kene','Pire','Mikroçip','Pasaport','Check-up','Kan Tahlili','Hemogram','Biyokimya','İdrar Analizi','Hormon Testi','Hızlı Test','Sitoloji','Diyabet','Tiroid','Cushing','Addison','Böbrek Sağlığı','Karaciğer Sağlığı','İdrar Yolu','Kalp Sağlığı','Solunum','Sindirim','Kusma','İshal','İştahsızlık','Ateş','Ağrı','Acil Belirti','İlk Yardım','Zehirlenme','Travma','Sıcak Çarpması','Hipotermi','Kısırlaştırma','Anestezi','Ameliyat Öncesi','Ameliyat Sonrası','Yara Bakımı','Dikiş Bakımı','Ortopedi','Kırık','Çıkık','Fizik Tedavi','Rehabilitasyon','Diş Taşı','Ağız Kokusu','Diş Eti','Diş Çekimi','Göz Sağlığı','Kornea','Deri Sağlığı','Alerji','Mantar','Kulak Sağlığı','Doğum','Gebelik','Jinekoloji','Yavru Kedi','Yavru Köpek','Yavru Bakımı','Yaşlı Kedi','Yaşlı Köpek','Yaşlı Hayvan Bakımı','Kilo Kontrolü','Obezite','Beslenme','Mama Geçişi','Su Tüketimi','Davranış','Stres','Kedi Taşıma','Köpek Gezdirme','Tüy Bakımı','Tırnak Bakımı','Mevsim Geçişi','Yaz Bakımı','Kış Bakımı','Seyahat','Konaklama','Randevu','Muayene','Tedavi Takibi','Kontrol Muayenesi','Laboratuvar','Görüntüleme','Röntgen','Ultrason','Kedi','Köpek','Kedi ve Köpek','Klinik Duyurusu'];
   const RELATED_SERVICES = ['Muayene ve Koruyucu Sağlık','İç Hastalıkları','Kısırlaştırma ve Cerrahi','Ağız ve Diş Sağlığı','Laboratuvar','Acil Ön Değerlendirme','Doğum ve Jinekoloji','Ortopedi','Dermatoloji','Göz Sağlığı','Fizik Tedavi','Konaklama'];
@@ -732,7 +732,7 @@
     return `<section class="form-card content-mode-card" id="contentModeCard"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div><h2>Önce yazının yapısını seçin</h2><p>Metni yazmadan önce biçimi seçin. Böylece gereksiz alanlar açılmaz ve görsel düzen bozulmaz.</p></div></div><div class="content-mode-grid"><label class="content-mode-option ${mode==='standard'?'selected':''}"><input type="radio" name="contentMode" value="standard" ${mode==='standard'?'checked':''}><span class="mode-icon"><i class="fa-solid fa-align-left"></i></span><span><strong>Sadece metin</strong><small>Tek metin kutusu kullanılır. Hazır metni hızla yapıştırmak için.</small></span><i class="fa-solid fa-circle-check mode-check"></i></label><label class="content-mode-option ${mode==='visual'?'selected':''}"><input type="radio" name="contentMode" value="visual" ${mode==='visual'?'checked':''}><span class="mode-icon"><i class="fa-regular fa-images"></i></span><span><strong>Görselli ve bölümlü yazı</strong><small>Metin, girintili görsel, görsel+metin, galeri, bilgi kutusu ve adımlar.</small></span><i class="fa-solid fa-circle-check mode-check"></i></label></div>${mode?'':`<div class="mode-required-note"><i class="fa-solid fa-arrow-up"></i><span>Devam etmek için yukarıdaki iki yapıdan birini seçin.</span></div>`}</section>`;
   }
   function standardContentSection(data) {
-    return `<section class="form-card"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-align-left"></i></span><div><h2>Yazının metni</h2><p>Bu biçimde yalnızca aşağıdaki metin alanı kullanılır. Kapak görseli üstte ayrıca görünür.</p></div></div><div class="field full"><label for="f-content">Metin</label><div class="rich-toolbar"><button type="button" data-format="h2">Büyük başlık</button><button type="button" data-format="h3">Alt başlık</button><button type="button" data-format="bold">Kalın</button><button type="button" data-format="list">Madde</button><button type="button" data-format="number">Numara</button><button type="button" data-format="quote">Bilgi notu</button></div><textarea class="rich-text" id="f-content" name="content" placeholder="Hazır metni buraya yapıştırın…">${esc(data.content||'')}</textarea><small>Görseli metnin arasına koymak istiyorsanız “Görselli ve bölümlü yazı” seçin.</small></div></section>`;
+    return `<section class="form-card"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-align-left"></i></span><div><h2>Yazının metni</h2><p>Bu biçimde yalnızca aşağıdaki metin alanı kullanılır. Kapak görseli üstte ayrıca görünür.</p></div></div><div class="field full"><label for="f-content">Metin</label><div class="rich-toolbar"><button type="button" data-format="h2">Büyük başlık</button><button type="button" data-format="h3">Alt başlık</button><button type="button" data-format="bold">Kalın</button><button type="button" data-format="list">Madde</button><button type="button" data-format="number">Numara</button><button type="button" data-format="quote">Bilgi notu</button></div><label>Markdown dosyasından içe aktar (.md)<input id="blogMarkdownFile" type="file" accept=".md,text/markdown"></label><textarea class="rich-text" id="f-content" name="content" placeholder="Hazır metni buraya yapıştırın…">${esc(data.content||'')}</textarea><small>Görseli metnin arasına koymak istiyorsanız “Görselli ve bölümlü yazı” seçin.</small></div></section>`;
   }
   function visualContentSection(data) {
     const blocks=data.editorialSections||[];
@@ -920,6 +920,22 @@
     if(manual&&hidden.value)manual.value=hidden.value;
   }
   function bindBlogInlinePreview(){
+    const picker=$('#blogMarkdownFile');
+    if(picker)picker.onchange=async()=>{
+      const file=picker.files[0],area=$('#f-content'),title=$('#f-title');
+      picker.value='';
+      if(!file||!area||!title)return;
+      if(!/\.md$/i.test(file.name)||file.size>500000)return toast('En fazla 500 KB Markdown dosyası seçin.');
+      try{
+        const source=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()).replace(/\r\n?/g,'\n');
+        const h=source.match(/^# ([^\n]+)\n+/);
+        if(area.value.trim()||(h&&title.value.trim()&&title.value.trim()!==h[1].trim()))return toast('Mevcut metin veya farklı başlık korunuyor. Boş bir alana aktarın.');
+        if(h)title.value=h[1].trim();
+        area.value=source.slice(h?.[0].length||0);
+        area.dispatchEvent(new Event('input',{bubbles:true}));
+        toast('Metin aktarıldı. Kaydetmeden önce kontrol edin.');
+      }catch{toast('Dosya okunamadı. UTF-8 biçimini kontrol edin.');}
+    }
     const stage=$('#inlinePreviewStage'),target=$('#inlineBlogPreview'),quality=$('#writingQuality'),form=$('#contentForm');if(!stage||!target||!form)return;
     let timer=null;
     const refresh=()=>{updateAutoCategory();const data=collectCurrentForm();target.innerHTML=buildBlogPreviewHtml(data);quality.innerHTML=readabilitySummary(data);};
