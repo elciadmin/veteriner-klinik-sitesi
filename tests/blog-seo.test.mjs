@@ -10,3 +10,18 @@ test("editorial blocks and malicious content",()=>{const h=renderArticle({...ite
 test("dynamic sitemap excludes inactive, includes images, no fabricated timestamps",()=>{const xml=sitemap([item,{...item,slug:"draft",published:false},item]);assert.equal((xml.match(/slug=kedi-sagligi/g)||[]).length,1);assert.ok(!xml.includes("draft"));assert.match(xml,/<image:loc>https:\/\/xn--eliveterinerklinii-8ub94i.com\/assets\/img\/uploads\/test.webp<\/image:loc>/);assert.match(xml,/<lastmod>2025-01-01T10:00:00.000Z<\/lastmod>/);assert.ok(!xml.includes("/admin"));});
 test("article HTTP status and API failure",async()=>{const e={httpMethod:"GET",queryStringParameters:{slug:item.slug}};assert.equal((await articleHandler(e,mock(item))).statusCode,200);assert.equal((await articleHandler(e,mock({},404))).statusCode,404);assert.equal((await articleHandler(e,mock({},500))).statusCode,503);assert.equal((await articleHandler({...e,queryStringParameters:{slug:"../x"}},mock(item))).statusCode,404);assert.equal((await articleHandler({...e,httpMethod:"POST"},mock(item))).statusCode,405);});
 test("sitemap API failure cannot erase indexed entries",async()=>{const e={httpMethod:"GET"};assert.equal((await sitemapHandler(e,mock({items:[item]}))).statusCode,200);assert.equal((await sitemapHandler(e,mock({},500))).statusCode,503);assert.equal((await sitemapHandler(e,mock({unexpected:[]}))).statusCode,503);});
+
+test("Scientific tables, inline emphasis and safe contact links",()=>{
+  const html=rich("|Tür|Sayı|\n|---|---:|\n|*Köpek*|**2**|\n|Kedi|3|\n\n[Ara](tel:+903323223220)");
+  assert.equal(html.match(/<tr>/g).length,3);
+  for(const s of ['scope="col"','<em>Köpek</em>','<strong>2</strong>','href="tel:+903323223220"','text-align:right'])assert.ok(html.includes(s));
+  assert.doesNotMatch(rich("|A|\n|---|\n|<img>|\n\n[bad](tel:invalid)"),/<img|href=/);
+});
+test("Article and breadcrumb share the canonical URL",()=>{
+  const html=renderArticle(item);
+  const graph=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])["@graph"];
+  const crumbs=graph.find(x=>x["@type"]==="BreadcrumbList").itemListElement;
+  assert.deepEqual(crumbs.map(x=>x.position),[1,2,3]);
+  assert.equal(crumbs[2].item,graph[0].url);
+  assert.ok(html.includes('rel="canonical" href="'+crumbs[2].item+'"'));
+});
