@@ -732,7 +732,7 @@
     return `<section class="form-card content-mode-card" id="contentModeCard"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span><div><h2>Önce yazının yapısını seçin</h2><p>Metni yazmadan önce biçimi seçin. Böylece gereksiz alanlar açılmaz ve görsel düzen bozulmaz.</p></div></div><div class="content-mode-grid"><label class="content-mode-option ${mode==='standard'?'selected':''}"><input type="radio" name="contentMode" value="standard" ${mode==='standard'?'checked':''}><span class="mode-icon"><i class="fa-solid fa-align-left"></i></span><span><strong>Sadece metin</strong><small>Tek metin kutusu kullanılır. Hazır metni hızla yapıştırmak için.</small></span><i class="fa-solid fa-circle-check mode-check"></i></label><label class="content-mode-option ${mode==='visual'?'selected':''}"><input type="radio" name="contentMode" value="visual" ${mode==='visual'?'checked':''}><span class="mode-icon"><i class="fa-regular fa-images"></i></span><span><strong>Görselli ve bölümlü yazı</strong><small>Metin, girintili görsel, görsel+metin, galeri, bilgi kutusu ve adımlar.</small></span><i class="fa-solid fa-circle-check mode-check"></i></label></div>${mode?'':`<div class="mode-required-note"><i class="fa-solid fa-arrow-up"></i><span>Devam etmek için yukarıdaki iki yapıdan birini seçin.</span></div>`}</section>`;
   }
   function standardContentSection(data) {
-    return `<section class="form-card"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-align-left"></i></span><div><h2>Yazının metni</h2><p>Bu biçimde yalnızca aşağıdaki metin alanı kullanılır. Kapak görseli üstte ayrıca görünür.</p></div></div><div class="field full"><label for="f-content">Metin</label><div class="rich-toolbar"><button type="button" data-format="h2">Büyük başlık</button><button type="button" data-format="h3">Alt başlık</button><button type="button" data-format="bold">Kalın</button><button type="button" data-format="list">Madde</button><button type="button" data-format="number">Numara</button><button type="button" data-format="quote">Bilgi notu</button></div><label>Markdown dosyasından içe aktar (.md)<input id="blogMarkdownFile" type="file" accept=".md,text/markdown"></label><textarea class="rich-text" id="f-content" name="content" placeholder="Hazır metni buraya yapıştırın…">${esc(data.content||'')}</textarea><small>Görseli metnin arasına koymak istiyorsanız “Görselli ve bölümlü yazı” seçin.</small></div></section>`;
+    return `<section class="form-card"><div class="section-heading"><span class="section-icon"><i class="fa-solid fa-align-left"></i></span><div><h2>Yazının metni</h2><p>Bu biçimde yalnızca aşağıdaki metin alanı kullanılır. Kapak görseli üstte ayrıca görünür.</p></div></div><div class="field full"><label for="f-content">Metin</label><div class="rich-toolbar"><button type="button" data-format="h2">Büyük başlık</button><button type="button" data-format="h3">Alt başlık</button><button type="button" data-format="bold">Kalın</button><button type="button" data-format="list">Madde</button><button type="button" data-format="number">Numara</button><button type="button" data-format="quote">Bilgi notu</button></div><label>Yayın planı yükle (.json)<input id="blogPlanFile" type="file" accept=".json,application/json"></label><label>Markdown dosyasından içe aktar (.md)<input id="blogMarkdownFile" type="file" accept=".md,text/markdown"></label><textarea class="rich-text" id="f-content" name="content" placeholder="Hazır metni buraya yapıştırın…">${esc(data.content||'')}</textarea><small>Görseli metnin arasına koymak istiyorsanız “Görselli ve bölümlü yazı” seçin.</small></div></section>`;
   }
   function visualContentSection(data) {
     const blocks=data.editorialSections||[];
@@ -920,6 +920,37 @@
     if(manual&&hidden.value)manual.value=hidden.value;
   }
   function bindBlogInlinePreview(){
+    const plan=$('#blogPlanFile');
+    if(plan)plan.onchange=async()=>{
+      const file=plan.files[0], editor=state.edit;
+      plan.value='';
+      if(!file)return;
+      if(editor.item||editor.slug!=='new'||file.size>500000)return toast('Yalnızca yeni, boş yazıya 500 KB altında plan yükleyin.');
+      try{
+        const d=JSON.parse(await file.text());
+        const fields=['title','content','summary','slug','author','seoTitle','date','category','species'];
+        if(d.format!=='elci-blog-v1'||fields.some(k=>typeof d[k]!=='string'||!d[k].trim())||
+           !BLOG_CATEGORIES.includes(d.category)||!SPECIES.includes(d.species)||
+           !/^[a-z0-9-]{1,150}$/.test(d.slug)||d.title.length>120||
+           !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(d.date)||!(Date.parse(d.date+'+03:00')>Date.now()))
+          return toast('Plan biçimi veya ileri tarih geçersiz.');
+        const rows=await listRuntimeCollection('blog');
+        if(rows.some(r=>r._slug===d.slug||r.advanced?.slug===d.slug||normalize(r.title)===normalize(d.title)))
+          return toast('Bu yazı zaten var. Mevcut kaydı kontrol edin.');
+        if(editor!==state.edit||!plan.isConnected)return;
+        const f=plan.form.elements;
+        const values={title:d.title,content:d.content,summary:d.summary,date:d.date,category:d.category,categoryMode:'manual',species:d.species,
+          'advanced.slug':d.slug,'advanced.author':d.author,'advanced.seoTitle':d.seoTitle,'advanced.seoDescription':d.summary};
+        if(Object.keys(values).some(k=>!f.namedItem(k))||['title','content','summary','advanced.slug','advanced.seoTitle','advanced.seoDescription'].some(k=>f.namedItem(k).value.trim()))
+          return toast('Mevcut alanlar korundu. Boş bir yazı açın.');
+        const dateInput=document.createElement('input');
+        dateInput.type='datetime-local';dateInput.value=d.date;
+        if(!dateInput.value)return toast('Geçersiz tarih.');
+        for(const [key,value] of Object.entries(values))f.namedItem(key).value=value;
+        f.namedItem('content').dispatchEvent(new Event('input',{bubbles:true}));
+        toast('Plan aktarıldı, henüz kaydedilmedi.',d.date.replace('T',' ')+' TSİ · Kontrol edip Tarihe planla seçin.');
+      }catch{return toast('Plan okunamadı veya mevcut kayıtlar denetlenemedi.');}
+    };
     const picker=$('#blogMarkdownFile');
     if(picker)picker.onchange=async()=>{
       const file=picker.files[0],area=$('#f-content'),title=$('#f-title');
