@@ -52,6 +52,28 @@
   to = "/sss.html"
   status = 301
 
+# Preserve legacy links reported by Google Search Console.
+[[redirects]]
+  from = "/hasta-iliskileri"
+  to = "/hasta-iliskileri.html"
+  status = 301
+
+[[redirects]]
+  from = "/kvkk"
+  to = "/kvkk.html"
+  status = 301
+
+# These retired article URLs point to the relevant current service sections.
+[[redirects]]
+  from = "/blog/kopeklerde-dis-tasi-temizligi.html"
+  to = "/hizmetler.html#agiz-dis"
+  status = 301
+
+[[redirects]]
+  from = "/blog/kisirlastirma-sterilizasyon-merak-edilenler.html"
+  to = "/hizmetler.html#cerrahi"
+  status = 301
+
 [[redirects]]
   from = "/randevu"
   to = "/hasta-iliskileri.html#online-randevu"
