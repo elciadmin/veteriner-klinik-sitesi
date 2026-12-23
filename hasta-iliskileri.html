@@ -4,8 +4,8 @@
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1" name="viewport"/>
-<title>Hasta İlişkileri | Elçi Veteriner Kliniği – Meram / Konya</title>
-<meta content="Elçi Veteriner Kliniği hasta ilişkileri: online randevu talebi, memnuniyet anketi, başarı hikâyeleri ve şikâyet-öneri iletişim alanı." name="description"/>
+<title>Online Randevu | Elçi Veteriner Kliniği – Meram / Konya</title>
+<meta content="Meram, Konya'daki Elçi Veteriner Kliniği'nde kedi ve köpekler için online randevu talebi oluşturun. Randevu telefonla teyit edilir." name="description"/>
 <link href="https://xn--eliveterinerklinii-8ub94i.com/hasta-iliskileri.html" rel="canonical"/>
 <!-- Global CSS -->
 <link href="/assets/css/tokens.css?v=20251106" rel="stylesheet"/>
@@ -851,7 +851,7 @@
 <div class="section-head">
 <p class="section-kicker"><i class="fa-solid fa-calendar-check"></i> Randevu</p>
 <h2>Online Randevu Talebi</h2>
-<p>Randevu talepleri bugünden en erken 3 gün sonrası ve en fazla 30 gün ileri için alınır.</p>
+<p>Kliniğimiz yalnızca kedi ve köpekler için randevu kabul etmektedir. Randevu talepleri bugünden en erken 3 gün sonrası ve en fazla 30 gün ileri için alınır.</p>
 </div>
 <div class="form-shell appointment-shell">
 <div class="alert critical" role="alert">
@@ -902,9 +902,7 @@
 <option value="">Hayvan Türü</option>
 <option value="Kedi">Kedi</option>
 <option value="Köpek">Köpek</option>
-<option value="Diğer">Diğer</option>
 </select>
-<input autocomplete="off" hidden="" id="digerHayvanTuru" name="hayvan_turu_diger" placeholder="Hayvan türünü yazınız" type="text"/>
 <!-- Özel datepicker -->
 <div class="date-input">
 <input aria-haspopup="dialog" class="date-display" id="randevuTarih" name="tarih" placeholder="gg.aa.yyyy" readonly="" required=""/>
@@ -1206,26 +1204,8 @@
     const prevBtn = document.getElementById('dpPrev');
     const nextBtn = document.getElementById('dpNext');
 
-    /* ===== Hayvan türü: "Diğer" seçildiğinde elle giriş ===== */
+    /* ===== Klinik hasta kapsamı: yalnızca kedi ve köpek ===== */
     const hayvanTuru = document.getElementById('hayvanTuru');
-    const digerHayvanTuru = document.getElementById('digerHayvanTuru');
-
-    function syncOtherAnimalType(){
-      if (!hayvanTuru || !digerHayvanTuru) return;
-      const isOther = hayvanTuru.value === 'Diğer';
-      digerHayvanTuru.hidden = !isOther;
-      digerHayvanTuru.required = isOther;
-      digerHayvanTuru.disabled = !isOther;
-      if (!isOther) digerHayvanTuru.value = '';
-      if (isOther) {
-        requestAnimationFrame(() => digerHayvanTuru.focus());
-      }
-    }
-
-    if (hayvanTuru && digerHayvanTuru){
-      hayvanTuru.addEventListener('change', syncOtherAnimalType);
-      syncOtherAnimalType();
-    }
 
     const today = new Date();
     today.setHours(0,0,0,0);
@@ -1642,7 +1622,7 @@
         if(!isoInput||!isoInput.value){alert('Lütfen takvimden geçerli bir randevu tarihi seçin.');input?.focus();return}
         const selected=new Date(isoInput.value+'T00:00:00');
         if(selected<min||selected>max||blockedDates.has(isoInput.value)){input.value='';isoInput.value='';alert('Randevu tarihi bugünden en erken 3 gün sonrası ve en fazla 30 gün ileri olmalıdır.');input?.focus();return}
-        if(hayvanTuru?.value==='Diğer'&&!digerHayvanTuru?.value.trim()){alert('Lütfen hayvan türünü yazın.');digerHayvanTuru?.focus();return}
+        if(!['Kedi','Köpek'].includes(hayvanTuru?.value)){alert('Kliniğimiz yalnızca kedi ve köpekler için randevu kabul eder.');hayvanTuru?.focus();return}
         if(!termsCheck?.checked){alert('Randevu ve ön bilgilendirme koşullarını kabul etmeniz gerekir.');termsCheck?.focus();return}
         const submit=appointmentForm.querySelector('button[type="submit"]'),oldText=submit?.textContent||'Randevu Talep Et';
         try{
@@ -1651,7 +1631,7 @@
           const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});
           if(!response.ok)throw new Error(`Gönderim hatası: ${response.status}`);
           setAppointmentStatus('success','Randevu talebiniz alınmıştır.','Tarih ve saat telefonla teyit edilecektir.');
-          appointmentForm.reset();if(input)input.value='';if(isoInput)isoInput.value='';if(digerHayvanTuru){digerHayvanTuru.hidden=true;digerHayvanTuru.required=false}syncConsentUI();
+          appointmentForm.reset();if(input)input.value='';if(isoInput)isoInput.value='';syncConsentUI();
         }catch(error){console.error('Randevu gönderimi başarısız:',error);setAppointmentStatus('error','Talebiniz gönderilemedi.','İnternet bağlantınızı kontrol edip tekrar deneyin. Acil durumlarda 0332 322 32 20 numarasını arayın.')}
         finally{appointmentForm.removeAttribute('aria-busy');if(submit){submit.disabled=!termsCheck?.checked;submit.textContent=oldText}}
       });

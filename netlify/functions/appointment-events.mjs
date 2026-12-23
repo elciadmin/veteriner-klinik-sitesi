@@ -34,6 +34,7 @@ function validEmail(value) {
   return !COMMON_EMAIL_TYPOS.has(domain);
 }
 
+const SPECIES = new Set(["Kedi", "Köpek"]);
 const SERVICES = new Set(["Genel Muayene","Aşı & Koruyucu Sağlık","Kısırlaştırma Operasyonu","Diş & Ağız Sağlığı","Laboratuvar & Görüntüleme Yönlendirme","Laboratuvar (Kan/İdrar)","Cerrahi Değerlendirme","Diğer"]);
 const TIMES = new Set(Array.from({length:7}, (_, i) => `${11+i}:00–${11+i}:50`));
 
@@ -81,7 +82,7 @@ export default {
     const record = {
       id, createdAt, updatedAt:createdAt, status:"new",
       ownerName:clean(first(data,"ad","name"),120), phone:clean(first(data,"tel","phone"),40), email:clean(first(data,"email"),160),
-      petName:clean(first(data,"pet"),100), species:clean(first(data,"hayvan_turu_diger") || first(data,"hayvan_turu"),80),
+      petName:clean(first(data,"pet"),100), species:clean(first(data,"hayvan_turu"),80),
       age:clean(first(data,"hayvan_yasi"),60), breed:clean(first(data,"irk_cins"),100),
       requestedDate:clean(first(data,"tarih_iso","tarih"),20), requestedTime:clean(first(data,"tercih_edilen_zaman_araligi","randevu_saati"),40),
       service:clean(first(data,"hizmet"),120), note:clean(first(data,"not","message"),1500), internalNote:"",
@@ -96,6 +97,10 @@ export default {
     }
     if (!validPhone(record.phone) || !validEmail(record.email)) {
       console.warn("Geçersiz telefon veya e-posta içeren randevu kaydı özel depoya aktarılmadı.");
+      return;
+    }
+    if (!SPECIES.has(record.species) || clean(first(data,"hayvan_turu_diger"),80)) {
+      console.warn("Desteklenmeyen hayvan türü içeren randevu kaydı özel depoya aktarılmadı.");
       return;
     }
     if (!validRequestedDate(record.requestedDate) || !TIMES.has(record.requestedTime) || !SERVICES.has(record.service)) {
