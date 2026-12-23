@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dimensions,inspectPage,competingName} from "../scripts/site-seo-guard.mjs";
+import {readFileSync} from "node:fs";
+import {dimensions,inspectPage,competingName,PUBLIC_PAGES,normalizeClinicSchema} from "../scripts/site-seo-guard.mjs";
 import {listData,renderListing,listingHandler} from "../netlify/functions/_lib/blog-list.mjs";
 import {sitemap} from "../netlify/functions/_lib/blog-seo.mjs";
 const origin="https://xn--eliveterinerklinii-8ub94i.com";
@@ -12,3 +13,14 @@ test("server list contains crawlable links, excludes drafts and unsafe HTML",()=
 test("pagination has canonical and crawlable links",()=>{const posts=listData(Array.from({length:8},(_,i)=>({...item,slug:"kedi"+i})));const html=renderListing(template,posts,2);assert.ok(html.includes(origin+"/blog.html?page=2"));assert.ok(html.includes('href="/blog.html"'));assert.ok(html.includes("slug=kedi6"));});
 test("static images and dynamic article images included",()=>{const x=sitemap([item],{"/":["/assets/img/uploads/elci-logo.png"]});assert.match(x,/<image:loc>https:\/\/xn--eliveterinerklinii-8ub94i.com\/assets\/img\/uploads\/elci-logo.png<\/image:loc>/);assert.match(x,/slug=kedi/);});
 test("listing HTTP status",async()=>{const mock=(data,status=200)=>async()=>new Response(JSON.stringify(data),{status});const e={httpMethod:"GET",queryStringParameters:{}};assert.equal((await listingHandler(e,template,mock({items:[item]}))).statusCode,200);assert.equal((await listingHandler({...e,queryStringParameters:{page:"2"}},template,mock({items:[]}))).statusCode,404);assert.equal((await listingHandler(e,template,mock({},500))).statusCode,503);});
+
+test("public site links and structured data point to the verified clinic Facebook page",()=>{
+  const page="https://www.facebook.com/profile.php?id=61596914184066";
+  for(const file of Object.keys(PUBLIC_PAGES)){
+    const html=readFileSync(new URL("../"+file,import.meta.url),"utf8");
+    assert.ok(html.includes('aria-label="Facebook" href="'+page+'"'),file+" has the correct business link");
+    assert.ok(!html.includes("https://www.facebook.com/elcivetklinigi"),file+" does not link to the old personal profile");
+    const normalized=normalizeClinicSchema(html,file);
+    assert.ok(!normalized.includes("https://www.facebook.com/elcivetklinigi"),file+" structured data excludes the old profile");
+  }
+});

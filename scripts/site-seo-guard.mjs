@@ -43,7 +43,7 @@ export function inspectPage(html,file){
 
 const CLINIC_ID=ORIGIN+"/#klinik";
 const CLINIC_PROFILES=[
-  "https://www.facebook.com/elcivetklinigi",
+  "https://www.facebook.com/profile.php?id=61596914184066",
   "https://www.instagram.com/elcivetklinigi",
   "https://www.youtube.com/channel/UCj2kiAEEF2LyKko9P78RGPQ",
   "https://www.google.com/maps?cid=6877761339064229587",
