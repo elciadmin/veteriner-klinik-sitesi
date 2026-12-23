@@ -15,6 +15,16 @@
   let activeCategory = 'Tümü';
   let items = [];
 
+  // Preserve the published, server-rendered FAQ if the content service is unavailable.
+  const staticItems = [...content.querySelectorAll('.faq-group details.faq')].map(detail => ({
+    id: detail.id,
+    category: detail.closest('.faq-group')?.dataset.cat || 'Genel',
+    q: detail.querySelector('summary .q')?.textContent.trim(),
+    a: detail.querySelector('p')?.textContent.trim(),
+    published: true
+  })).filter(item => item.id && item.q && item.a);
+  const scopeItem = staticItems.find(item => item.id === 'hangi-hayvan-turleri');
+
   function render() {
     const categories = [];
     const grouped = new Map();
@@ -113,7 +123,8 @@
 
   Promise.all([
     fetch('/assets/data/faq.json?v=20260721', { cache:'no-store' })
-      .then(response => response.ok ? response.json() : []),
+      .then(response => response.ok ? response.json() : [])
+      .catch(() => []),
     fetch('https://elci-content-api.elcivetklinik.workers.dev/content?type=faq', { cache:'no-store' })
       .then(response => response.ok ? response.json() : { items: [] })
       .catch(() => ({ items: [] }))
@@ -127,8 +138,16 @@
     const merged = new Map(local.map(item => [item.id || item.slug || item.q, item]));
     runtime.forEach(item => merged.set(item.id || item.slug || item.q, item));
     items = [...merged.values()].filter(item => item && item.published !== false && item.q && item.a);
+    if (!items.length) items = staticItems;
+    // The clinic's declared species scope is authoritative, including after live CMS hydration.
+    if (scopeItem) {
+      items = items.filter(item => item.id !== scopeItem.id && normalize(item.q) !== normalize(scopeItem.q));
+      items.push(scopeItem);
+    }
     render();
   }).catch(() => {
-    content.innerHTML = '<div class="no-results">Sorular şu anda yüklenemedi. Lütfen <a href="tel:+903323223220">kliniğimizi arayın</a>.</div>';
+    items = staticItems;
+    if (items.length) render();
   });
 })();
+
