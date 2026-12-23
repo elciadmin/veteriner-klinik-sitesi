@@ -40,7 +40,82 @@ export function inspectPage(html,file){
   if([title,attr(description||"","content"),...headings.map(x=>x[1].replace(/<[^>]*>/g,"")),...metas.filter(t=>["og:title","og:description"].includes(attr(t,"property"))).map(t=>attr(t,"content"))].some(competingName))problems.push("Competing clinic name in page identity");
   return{title,description:attr(description||"","content"),problems};
 }
+
+const CLINIC_ID=ORIGIN+"/#klinik";
+const CLINIC_PROFILES=[
+  "https://www.facebook.com/elcivetklinigi",
+  "https://www.instagram.com/elcivetklinigi",
+  "https://www.youtube.com/channel/UCj2kiAEEF2LyKko9P78RGPQ",
+  "https://www.google.com/maps?cid=6877761339064229587",
+  "https://yandex.com.tr/maps/org/elci_veteriner_klinigi/19011128459/"
+];
+const SERVICE_ANCHORS=[
+ ["Cerrahi Operasyonlar ve Kısırlaştırma","cerrahi"],
+ ["İç Hastalıkları","ic-hastaliklari"],
+ ["Muayene ve Koruyucu Hekimlik","koruyucu"],
+ ["Ağız ve Diş Sağlığı","agiz-dis"],
+ ["Laboratuvar ve Görüntüleme Yönlendirmesi","ic-hastaliklari"],
+ ["Endokrinoloji","endokrinoloji"],["Üroloji","uroloji"],
+ ["Kardiyoloji Değerlendirmesi","kardiyoloji"],["Dermatoloji","dermatoloji"],
+ ["Göz Hastalıkları","goz"],["Ortopedi","ortopedi"],
+ ["Doğum ve Jinekoloji","dogum-jinekoloji"],
+ ["Fizik Tedavi ve Rehabilitasyon","ftr"],
+ ["Acil Ön Değerlendirme ve İlk Müdahale","acil"],["Konaklama","konaklama"]
+];
+// A single, stable clinic entity across public pages. Existing clinical content and
+// consent controls are untouched; only confirmed public business details are used.
+export function normalizeClinicSchema(html,file){
+  const serviceAnchors=new Map(SERVICE_ANCHORS);
+  function visit(node){
+    if(Array.isArray(node)){node.forEach(visit);return;}
+    if(!node||typeof node!=="object")return;
+    if(node["@id"]===ORIGIN+"/#clinic")node["@id"]=CLINIC_ID;
+    const types=Array.isArray(node["@type"])?node["@type"]:[node["@type"]];
+    const isClinic=types.includes("VeterinaryCare")&&node.name==="Elçi Veteriner Kliniği";
+    if(isClinic){
+      node["@id"]=CLINIC_ID;
+      if(node.url||node.address)node.url=ORIGIN+"/";
+      if(node.telephone)node.telephone="+903323223220";
+      if(node.address?.["@type"]==="PostalAddress"){
+        node.address.streetAddress="Havzan Mah. Yeni Meram Cad. No:17/1";
+        node.address.postalCode="42090";
+      }
+      if(node.address){
+        node.sameAs=[...new Set([...(Array.isArray(node.sameAs)?node.sameAs:[]),...CLINIC_PROFILES])];
+        node.hasMap="https://www.google.com/maps?cid=6877761339064229587";
+      }
+      if(file==="hizmetler.html"){
+        for(const offer of node.hasOfferCatalog?.itemListElement||[]){
+          const service=offer.itemOffered, anchor=serviceAnchors.get(service?.name);
+          if(!anchor)continue;
+          if(!html.includes('id="'+anchor+'"'))throw Error("Missing service anchor: "+anchor);
+          service.url=ORIGIN+"/hizmetler.html#"+anchor;
+          service.provider={"@id":CLINIC_ID};
+        }
+      }
+    }
+    for(const value of Object.values(node))visit(value);
+  }
+  return html.replace(/(<script\b[^>]*type=["']application\/ld\+json["'][^>]*>)([\s\S]*?)(<\/script>)/gi,(tag,open,raw,close)=>{
+    let data;
+    try{data=JSON.parse(raw);}catch(error){throw Error(file+": invalid JSON-LD: "+error.message);}
+    visit(data);
+    // The clinic's identifier and primary URL should not become the services page.
+    // Represent that existing page separately, linked to the same clinic entity.
+    if(file==="hizmetler.html"&&data["@type"]==="VeterinaryCare"){
+      const {"@context":context,...clinic}=data;
+      data={"@context":context,"@graph":[clinic,{
+        "@type":"WebPage","@id":ORIGIN+"/hizmetler.html#webpage",url:ORIGIN+"/hizmetler.html",
+        name:"Hizmetlerimiz | Elçi Veteriner Kliniği",inLanguage:"tr-TR",
+        isPartOf:{"@id":ORIGIN+"/#website"},about:{"@id":CLINIC_ID}
+      }]};
+    }
+    return open+"\n"+JSON.stringify(data).replace(/</g,"\\u003c")+"\n"+close;
+  });
+}
+
 export async function optimizePublicPage(html,file,dist){
+  html=normalizeClinicSchema(html,file);
   const imageTags=[...html.matchAll(/<img\b[^>]*>/gi)];
   const known=new Map();
   for(const m of imageTags){
