@@ -36,3 +36,9 @@ test("breed selector is optional and scoped to the selected species",()=>{
  species.value="Kuş";sync();assert.equal(breed.disabled,true);assert.equal(breed.options.length,1);
  assert.match(h,/appointmentForm\.reset\(\);syncBreedChoices\(\)/);
 });
+
+test("legacy test URL no longer accepts appointment submissions",()=>{
+ const h=readFileSync(new URL("../test-form.html",import.meta.url),"utf8");
+ assert.doesNotMatch(h,/<form\b/i);
+ assert.match(h,/\/hasta-iliskileri\.html#online-randevu/);
+});
