@@ -1,12 +1,15 @@
 (() => {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+  const detailRoutes = {"cerrahi": "/kedi-kopek-kisirlastirma.html", "goruntuleme-lab": "/laboratuvar.html", "agiz-dis": "/agiz-dis-sagligi.html", "dogum-jinekoloji": "/dogum-jinekoloji.html"};
+  const detailHref = item => Object.hasOwn(detailRoutes,item.id) ? detailRoutes[item.id] : (item.href || `/hizmetler.html#${item.id}`);
   const card = item => `
     <article class="s-card" id="${esc(item.id)}" data-service-id="${esc(item.id)}">
       <span class="s-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="${esc(item.icon || '#i-stethoscope')}"></use></svg></span>
       <h3 class="s-title">${esc(item.title)}</h3>
       <p class="s-text">${esc(item.summary || '')}</p>
-      <a class="s-link" href="${esc(item.href || `/hizmetler.html#${item.id}`)}">Detaylı bilgi <span aria-hidden="true">→</span></a>
+      <a class="s-link" href="${esc(detailHref(item))}">Detaylı bilgi <span aria-hidden="true">→</span></a>
+      ${item.id === "cerrahi" ? '<a class="s-link" href="/hizmetler.html#cerrahi">Diğer cerrahi hizmetleri</a>' : ""}
     </article>`;
 
   async function renderHomeServices() {
