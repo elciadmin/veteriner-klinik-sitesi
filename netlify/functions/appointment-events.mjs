@@ -35,7 +35,7 @@ function validEmail(value) {
 }
 
 const SPECIES = new Set(["Kedi", "Köpek"]);
-const SERVICES = new Set(["Genel Muayene","Aşı & Koruyucu Sağlık","Kısırlaştırma Operasyonu","Diş & Ağız Sağlığı","Laboratuvar & Görüntüleme Yönlendirme","Laboratuvar (Kan/İdrar)","Cerrahi Değerlendirme","Diğer"]);
+const SERVICES = new Set(["Genel Muayene","Aşı & Koruyucu Sağlık","Kısırlaştırma Operasyonu","Diş & Ağız Sağlığı","Laboratuvar & Görüntüleme Yönlendirme","Laboratuvar (Kan/İdrar)","Cerrahi Değerlendirme","Doğum ve Jinekoloji","Diğer"]);
 const TIMES = new Set(Array.from({length:7}, (_, i) => `${11+i}:00–${11+i}:50`));
 
 function validRequestedDate(value, now = new Date()) {

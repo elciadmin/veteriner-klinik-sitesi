@@ -937,6 +937,7 @@
 <option>Laboratuvar &amp; Görüntüleme Yönlendirme</option>
 <option>Laboratuvar (Kan/İdrar)</option>
 <option>Cerrahi Değerlendirme</option>
+<option>Doğum ve Jinekoloji</option>
 <option>Diğer</option>
 </select>
 <select id="randevuSaati" name="tercih_edilen_zaman_araligi" required="">
@@ -1620,12 +1621,17 @@
 
     if(appointmentForm){
       const query=new URLSearchParams(window.location.search);
+      const serviceChoices={"kedi-kopek-kisirlastirma": "Kısırlaştırma Operasyonu", "laboratuvar": "Laboratuvar (Kan/İdrar)", "dogum-jinekoloji": "Doğum ve Jinekoloji", "agiz-dis-sagligi": "Diş & Ağız Sağlığı"};
+      const preselected=Object.hasOwn(serviceChoices,query.get('hizmet'))?serviceChoices[query.get('hizmet')]:null;
+      const serviceSelect=document.getElementById('hizmetTuru');
+      if(preselected&&serviceSelect&&Array.from(serviceSelect.options).some(o=>o.value===preselected))serviceSelect.value=preselected;
       if(query.get('form')==='success'){
         setAppointmentStatus('success','Randevu talebiniz alınmıştır.','Tarih ve saat telefonla teyit edilecektir.');
         history.replaceState({},'',location.pathname+'#online-randevu');
       }
       appointmentForm.addEventListener('submit',async(e)=>{
         e.preventDefault();
+        if(appointmentForm.getAttribute('aria-busy')==='true')return;
         const phoneOk = validatePhone(true);
         const emailOk = validateEmail(true);
         if(!phoneOk || !emailOk){
@@ -1646,6 +1652,7 @@
           const body=new URLSearchParams(new FormData(appointmentForm)).toString();
           const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});
           if(!response.ok)throw new Error(`Gönderim hatası: ${response.status}`);
+          window.dispatchEvent(new Event('elci:appointment-request-accepted'));
           setAppointmentStatus('success','Randevu talebiniz alınmıştır.','Tarih ve saat telefonla teyit edilecektir.');
           appointmentForm.reset();syncBreedChoices();if(input)input.value='';if(isoInput)isoInput.value='';syncConsentUI();
         }catch(error){console.error('Randevu gönderimi başarısız:',error);setAppointmentStatus('error','Talebiniz gönderilemedi.','İnternet bağlantınızı kontrol edip tekrar deneyin. Acil durumlarda 0332 322 32 20 numarasını arayın.')}
@@ -1927,5 +1934,5 @@
     /* ===== Konum butonu: yönlendirme hazır (href zaten rota) ===== */
   })();
   </script>
-<script defer="" src="/assets/js/elci-system.js?v=20260721"></script></body>
+<script defer="" src="/assets/js/elci-system.js?v=20261224"></script></body>
 </html>

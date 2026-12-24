@@ -42,3 +42,30 @@ test("legacy test URL no longer accepts appointment submissions",()=>{
  assert.doesNotMatch(h,/<form\b/i);
  assert.match(h,/\/hasta-iliskileri\.html#online-randevu/);
 });
+
+test("jinekoloji appointment category accepted in the private intake",async()=>{
+ const {handler,writes}=fixture();await handler.formSubmitted({data:{...base,hizmet:"Doğum ve Jinekoloji"}});assert.equal(writes.size,1);
+});
+test("service-link selection only uses the fixed allowed values",()=>{
+ const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
+ const code=h.slice(h.indexOf("const query=new URLSearchParams(window.location.search);"),h.indexOf("      if(query.get('form')"));
+ const opts=["Kısırlaştırma Operasyonu","Laboratuvar (Kan/İdrar)","Doğum ve Jinekoloji","Diş & Ağız Sağlığı"];
+ const select={value:"",options:opts.map(value=>({value}))},doc={getElementById:()=>select};
+ const run=new Function("window","document",code);
+ for(const [i,slug] of ["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi"].entries()){
+  select.value="";run({location:{search:"?hizmet="+slug}},doc);assert.equal(select.value,opts[i]);
+ }
+ select.value="";run({location:{search:"?hizmet=constructor"}},doc);assert.equal(select.value,"");
+});
+test("accepted request analytics require consent and contain no form values",()=>{
+ const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
+ const source=readFileSync(new URL("../assets/js/elci-system.js",import.meta.url),"utf8");
+ const start=source.indexOf("  window.addEventListener('elci:appointment-request-accepted'");
+ const end=source.indexOf("  // Hasta kazanımında",start);
+ let handler,consent="denied",events=[];
+ const win={__elciGa4Loaded:true,addEventListener:(name,callback)=>{assert.equal(name,"elci:appointment-request-accepted");handler=callback},gtag:(...args)=>events.push(args)};
+ new Function("window","getAnalyticsConsent","location",source.slice(start,end))(win,()=>consent,{pathname:"/hasta-iliskileri.html"});
+ handler();assert.equal(events.length,0);consent="granted";handler();assert.deepEqual(events,[["event","appointment_request_accepted",{page_path:"/hasta-iliskileri.html"}]]);
+ assert.match(h,/if\(!response.ok\)throw new Error[^\n]+\n\s*window.dispatchEvent\(new Event\('elci:appointment-request-accepted'\)\)/);
+ assert.match(h,/if\(appointmentForm.getAttribute\('aria-busy'\)==='true'\)return;/);
+});

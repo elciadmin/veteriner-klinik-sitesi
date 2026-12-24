@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 export const ORIGIN="https://xn--eliveterinerklinii-8ub94i.com";
-export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html"};
+export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html","kedi-kopek-kisirlastirma.html":"/kedi-kopek-kisirlastirma.html","laboratuvar.html":"/laboratuvar.html","dogum-jinekoloji.html":"/dogum-jinekoloji.html","agiz-dis-sagligi.html":"/agiz-dis-sagligi.html"};
 export const competingName=value=>/meram\s+veteriner\s+klini[ğg][iı]/iu.test(String(value||""));
 const attr=(tag,key)=>tag.match(new RegExp("\\b"+key+"\\s*=\\s*([\"'])(.*?)\\1","i"))?.[2]||"";
 const htmlEscape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

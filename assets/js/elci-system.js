@@ -102,6 +102,12 @@
     showAnalyticsConsent();
   }
 
+  // Only an accepted request, not a click or a confirmed visit; no personal fields.
+  window.addEventListener('elci:appointment-request-accepted', () => {
+    if (getAnalyticsConsent() !== 'granted' || !window.__elciGa4Loaded) return;
+    window.gtag('event', 'appointment_request_accepted', { page_path: location.pathname });
+  });
+
   // Hasta kazanımında önemli olan temel tıklamaları ayrı etkinlik olarak ölç.
   document.addEventListener('click', event => {
     if (getAnalyticsConsent() !== 'granted' || !window.__elciGa4Loaded) return;

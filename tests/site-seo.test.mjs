@@ -24,3 +24,21 @@ test("public site links and structured data point to the verified clinic Faceboo
     assert.ok(!normalized.includes("https://www.facebook.com/elcivetklinigi"),file+" structured data excludes the old profile");
   }
 });
+
+test("four service pages are crawlable, distinct and connected to the live appointment form",()=>{
+ const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi"];
+ const urls=sitemap([]), hub=readFileSync(new URL("../hizmetler.html",import.meta.url),"utf8"),home=readFileSync(new URL("../index.html",import.meta.url),"utf8");
+ const titles=new Set(),descriptions=new Set();
+ for(const slug of files){
+   const file=slug+".html", h=readFileSync(new URL("../"+file,import.meta.url),"utf8");
+   const result=inspectPage(h,file);assert.deepEqual(result.problems,[]);
+   titles.add(result.title);descriptions.add(result.description);
+   assert.ok(urls.includes("<loc>"+origin+"/"+file+"</loc>"));
+   assert.ok(hub.includes('href="/'+file+'"')&&home.includes('href="/'+file+'"'));
+   assert.ok(h.includes("hasta-iliskileri.html?hizmet="+slug+"#online-randevu"));
+   assert.ok(h.includes("24 saat kesintisiz acil servis değildir"));
+   const data=JSON.parse(h.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1]);
+   assert.equal(data["@graph"][0].url,origin+"/"+file);
+ }
+ assert.equal(titles.size,4);assert.equal(descriptions.size,4);
+});
