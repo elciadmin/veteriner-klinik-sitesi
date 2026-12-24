@@ -83,3 +83,23 @@ test("cat and dog links preselect species and refresh breed choices without bypa
  species.value="";run({location:{search:"?tur=constructor"}},{getElementById:()=>service},species,()=>changes++);
  assert.equal(species.value,"");assert.equal(changes,2);
 });
+
+test("email is optional but invalid supplied email is rejected",async()=>{
+ for(const [email,count] of [["",1],[undefined,1],["test@example.com",1],["bad@",0],["test@gmial.com",0]]){
+  const {handler,writes,emails}=fixture();await handler.formSubmitted({data:{...base,email}});assert.equal(writes.size,count);assert.equal(emails.length,count);
+  if(count)assert.equal([...writes.values()][0].email,email||"");
+ }
+});
+test("email optional UI and blank-email validation agree with intake",()=>{
+ const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
+ const input=h.match(/<input\b[^>]*id="appointmentEmail"[^>]*>/)[0];
+ assert.doesNotMatch(input,/\brequired\b/);assert.match(input,/isteğe bağlı/);
+ const code=h.slice(h.indexOf("    function validateEmail("),h.indexOf("    appointmentPhone?.addEventListener('blur'"));
+ let validity="?",calls=0;const email={value:"",setCustomValidity(v){validity=v},closest(){return {classList:{remove(){}}}}};
+ const help={textContent:""};
+ const fn=new Function("appointmentEmail","emailHelp","updateEmailSuggestion","COMMON_EMAIL_TYPOS","isPlausibleEmail","setFieldState",code+"return validateEmail;")(email,help,()=>{},{"gmial.com":"gmail.com"},v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),()=>calls++);
+ assert.equal(fn(),true);assert.equal(validity,"");assert.match(help.textContent,/İsteğe bağlı/);
+ email.value="bad@";assert.equal(fn(),false);assert.ok(validity);
+ email.value="test@gmial.com";assert.equal(fn(),false);assert.ok(validity);
+ email.value="test@example.com";assert.equal(fn(),true);assert.equal(validity,"");
+});

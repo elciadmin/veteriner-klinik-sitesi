@@ -877,8 +877,8 @@
 <small class="field-help" id="phoneHelp">Randevu teyidi için ulaşılabilir bir Türkiye telefon numarası yazın.</small>
 </div>
 <div class="verified-field">
-<input aria-describedby="emailHelp" aria-label="E-posta" autocomplete="email" id="appointmentEmail" maxlength="160" name="email" placeholder="E-posta *" required="" type="email"/>
-<small class="field-help" id="emailHelp">Randevu bilgileri için kullandığınız e-posta adresini yazın.</small>
+<input aria-describedby="emailHelp" aria-label="E-posta (isteğe bağlı)" autocomplete="email" id="appointmentEmail" maxlength="160" name="email" placeholder="E-posta (isteğe bağlı)" type="email"/>
+<small class="field-help" id="emailHelp">İsteğe bağlı. Randevu teyidi telefonla yapılır.</small>
 <button class="email-suggestion" hidden="" id="emailSuggestion" type="button"></button>
 </div>
 <input aria-label="Hayvanın Adı" name="pet" placeholder="Hayvanın Adı *" required="" type="text"/>
@@ -1551,6 +1551,12 @@
       const email = appointmentEmail.value.trim().toLowerCase();
       appointmentEmail.value = email;
       updateEmailSuggestion();
+      if(!email){
+        appointmentEmail.setCustomValidity('');
+        appointmentEmail.closest('.verified-field')?.classList.remove('is-valid','is-invalid');
+        if(emailHelp) emailHelp.textContent='İsteğe bağlı. Randevu teyidi telefonla yapılır.';
+        return true;
+      }
       const domain = email.split('@')[1] || '';
       const typo = Boolean(COMMON_EMAIL_TYPOS[domain]);
       const ok = isPlausibleEmail(email) && !typo;
@@ -1573,7 +1579,7 @@
     appointmentEmail?.addEventListener('input', ()=>{
       appointmentEmail.setCustomValidity('');
       appointmentEmail.closest('.verified-field')?.classList.remove('is-valid','is-invalid');
-      if(emailHelp) emailHelp.textContent='Randevu bilgileri için kullandığınız e-posta adresini yazın.';
+      if(emailHelp) emailHelp.textContent='İsteğe bağlı. Randevu teyidi telefonla yapılır.';
       updateEmailSuggestion();
     });
     emailSuggestion?.addEventListener('click', ()=>{

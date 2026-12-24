@@ -91,11 +91,11 @@ export default {
       requestTimestamp:clean(first(data,"talep_zamani"),60),
       history:[{ at:createdAt, by:"system", type:"created", detail:"Randevu talebi oluşturuldu" }]
     };
-    if (!record.ownerName || !record.phone || !record.email || !record.petName || !record.requestedDate || !record.termsAccepted) {
+    if (!record.ownerName || !record.phone || !record.petName || !record.requestedDate || !record.termsAccepted) {
       console.warn("Eksik veya onaysız randevu kaydı özel depoya aktarılmadı.");
       return;
     }
-    if (!validPhone(record.phone) || !validEmail(record.email)) {
+    if (!validPhone(record.phone) || (record.email && !validEmail(record.email))) {
       console.warn("Geçersiz telefon veya e-posta içeren randevu kaydı özel depoya aktarılmadı.");
       return;
     }
