@@ -28,7 +28,7 @@
       "title": "İç Hastalıkları",
       "summary": "Hemogram, biyokimya, hormon, idrar analizi ve tanısal yaklaşım.",
       "icon": "#i-clipboard",
-      "href": "/hizmetler.html#ic-hastaliklari",
+      "href": "/ic-hastaliklari.html",
       "published": true,
       "featured": true,
       "order": 3,

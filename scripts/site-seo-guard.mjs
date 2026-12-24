@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 export const ORIGIN="https://xn--eliveterinerklinii-8ub94i.com";
-export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html","kedi-kopek-kisirlastirma.html":"/kedi-kopek-kisirlastirma.html","laboratuvar.html":"/laboratuvar.html","dogum-jinekoloji.html":"/dogum-jinekoloji.html","agiz-dis-sagligi.html":"/agiz-dis-sagligi.html","asi-koruyucu-saglik.html":"/asi-koruyucu-saglik.html"};
+export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html","kedi-kopek-kisirlastirma.html":"/kedi-kopek-kisirlastirma.html","laboratuvar.html":"/laboratuvar.html","dogum-jinekoloji.html":"/dogum-jinekoloji.html","agiz-dis-sagligi.html":"/agiz-dis-sagligi.html","asi-koruyucu-saglik.html":"/asi-koruyucu-saglik.html","genel-muayene.html":"/genel-muayene.html","ic-hastaliklari.html":"/ic-hastaliklari.html","cerrahi-operasyonlar.html":"/cerrahi-operasyonlar.html","kedi-sagligi.html":"/kedi-sagligi.html","kopek-sagligi.html":"/kopek-sagligi.html"};
 export const competingName=value=>/meram\s+veteriner\s+klini[ğg][iı]/iu.test(String(value||""));
 const attr=(tag,key)=>tag.match(new RegExp("\\b"+key+"\\s*=\\s*([\"'])(.*?)\\1","i"))?.[2]||"";
 const htmlEscape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -54,7 +54,10 @@ const DIRECT_GUIDES=[
  ["Hemogram, Biyokimya ve Laboratuvar","laboratuvar.html"],
  ["Kedi ve Köpek Doğum ve Jinekoloji","dogum-jinekoloji.html"],
  ["Kedi ve Köpek Ağız ve Diş Sağlığı","agiz-dis-sagligi.html"],
- ["Kedi ve Köpek Aşı ve Koruyucu Sağlık","asi-koruyucu-saglik.html"]
+ ["Kedi ve Köpek Aşı ve Koruyucu Sağlık","asi-koruyucu-saglik.html"],
+ ["Kedi ve Köpek Genel Muayene", "genel-muayene.html"],
+ ["Kedi ve Köpek İç Hastalıkları", "ic-hastaliklari.html"],
+ ["Kedi ve Köpek Cerrahi Değerlendirme", "cerrahi-operasyonlar.html"]
 ];
 const serviceId=file=>ORIGIN+"/"+file+"#service";
 const SERVICE_ANCHORS=[

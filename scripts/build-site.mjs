@@ -436,7 +436,7 @@ async function buildAnnouncements() {
 }
 
 async function buildSitemap(posts) {
-  const staticPaths = ["/", "/about", "/hizmetler.html", "/blog.html", "/sss.html", "/hasta-iliskileri.html", "/kvkk.html", "/kedi-kopek-kisirlastirma.html", "/laboratuvar.html", "/dogum-jinekoloji.html", "/agiz-dis-sagligi.html", "/asi-koruyucu-saglik.html"];
+  const staticPaths = ["/", "/about", "/hizmetler.html", "/blog.html", "/sss.html", "/hasta-iliskileri.html", "/kvkk.html", "/kedi-kopek-kisirlastirma.html", "/laboratuvar.html", "/dogum-jinekoloji.html", "/agiz-dis-sagligi.html", "/asi-koruyucu-saglik.html", "/genel-muayene.html", "/ic-hastaliklari.html", "/cerrahi-operasyonlar.html", "/kedi-sagligi.html", "/kopek-sagligi.html"];
   const urls = [...staticPaths, ...posts.filter(post => isActive(post)).map(post => post.url)];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(url => `  <url><loc>${SITE_URL}${url}</loc><lastmod>${NOW.toISOString().slice(0,10)}</lastmod></url>`).join("\n")}\n</urlset>\n`;
   await writeFile("sitemap.xml", xml);

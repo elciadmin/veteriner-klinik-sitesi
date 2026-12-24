@@ -49,10 +49,10 @@ test("jinekoloji appointment category accepted in the private intake",async()=>{
 test("service-link selection only uses the fixed allowed values",()=>{
  const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
  const code=h.slice(h.indexOf("const query=new URLSearchParams(window.location.search);"),h.indexOf("      if(query.get('form')"));
- const opts=["Kısırlaştırma Operasyonu","Laboratuvar (Kan/İdrar)","Doğum ve Jinekoloji","Diş & Ağız Sağlığı","Aşı & Koruyucu Sağlık"];
+ const opts=["Kısırlaştırma Operasyonu","Laboratuvar (Kan/İdrar)","Doğum ve Jinekoloji","Diş & Ağız Sağlığı","Aşı & Koruyucu Sağlık","Genel Muayene","Genel Muayene","Cerrahi Değerlendirme"];
  const select={value:"",options:opts.map(value=>({value}))},doc={getElementById:()=>select};
  const run=new Function("window","document",code);
- for(const [i,slug] of ["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"].entries()){
+ for(const [i,slug] of ["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik","genel-muayene","ic-hastaliklari","cerrahi-operasyonlar"].entries()){
   select.value="";run({location:{search:"?hizmet="+slug}},doc);assert.equal(select.value,opts[i]);
  }
  select.value="";run({location:{search:"?hizmet=constructor"}},doc);assert.equal(select.value,"");
@@ -68,4 +68,18 @@ test("accepted request analytics require consent and contain no form values",()=
  handler();assert.equal(events.length,0);consent="granted";handler();assert.deepEqual(events,[["event","appointment_request_accepted",{page_path:"/hasta-iliskileri.html"}]]);
  assert.match(h,/if\(!response.ok\)throw new Error[^\n]+\n\s*window.dispatchEvent\(new Event\('elci:appointment-request-accepted'\)\)/);
  assert.match(h,/if\(appointmentForm.getAttribute\('aria-busy'\)==='true'\)return;/);
+});
+
+test("cat and dog links preselect species and refresh breed choices without bypassing validation",()=>{
+ const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
+ const code=h.slice(h.indexOf("const query=new URLSearchParams(window.location.search);"),h.indexOf("      if(query.get('form')"));
+ const service={value:"",options:[{value:"Genel Muayene"}]},species={value:""};
+ let changes=0; const run=new Function("window","document","hayvanTuru","syncBreedChoices",code);
+ for(const [key,value] of [["kedi","Kedi"],["kopek","Köpek"]]){
+  run({location:{search:"?hizmet=genel-muayene&tur="+key}},{getElementById:()=>service},species,()=>changes++);
+  assert.equal(service.value,"Genel Muayene");assert.equal(species.value,value);
+ }
+ assert.equal(changes,2);
+ species.value="";run({location:{search:"?tur=constructor"}},{getElementById:()=>service},species,()=>changes++);
+ assert.equal(species.value,"");assert.equal(changes,2);
 });

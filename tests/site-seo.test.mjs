@@ -25,8 +25,8 @@ test("public site links and structured data point to the verified clinic Faceboo
   }
 });
 
-test("five service pages are crawlable, distinct and connected to the live appointment form",()=>{
- const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"];
+test("eight service pages are crawlable, distinct and connected to the live appointment form",()=>{
+ const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik","genel-muayene","ic-hastaliklari","cerrahi-operasyonlar"];
  const urls=sitemap([]), hub=readFileSync(new URL("../hizmetler.html",import.meta.url),"utf8"),home=readFileSync(new URL("../index.html",import.meta.url),"utf8");
  const titles=new Set(),descriptions=new Set();
  for(const slug of files){
@@ -40,11 +40,11 @@ test("five service pages are crawlable, distinct and connected to the live appoi
    const data=JSON.parse(h.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1]);
    assert.equal(data["@graph"][0].url,origin+"/"+file);
  }
- assert.equal(titles.size,5);assert.equal(descriptions.size,5);
+ assert.equal(titles.size,8);assert.equal(descriptions.size,8);
 });
 
 test("service graph links every guide to the actual Elçi entity, no competing identity",()=>{
- const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"];
+ const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik","genel-muayene","ic-hastaliklari","cerrahi-operasyonlar"];
  const source=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
  for(const file of Object.keys(PUBLIC_PAGES))assert.equal(competingName(source(file)),false,file);
  for(const file of ["index.html","hizmetler.html"]){
@@ -58,5 +58,19 @@ test("service graph links every guide to the actual Elçi entity, no competing i
    const h=normalizeClinicSchema(source(slug+".html"),slug+".html");
    assert.ok(h.includes(JSON.stringify("@id")+":"+JSON.stringify(id)));
   }
+ }
+});
+
+test("dedicated cat and dog guides expose genuine patient-specific booking paths",()=>{
+ const files=[["kedi-sagligi","kedi"],["kopek-sagligi","kopek"]],xml=sitemap([]);
+ const source=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+ for(const [slug,species] of files){
+  const h=source(slug+".html");assert.deepEqual(inspectPage(h,slug+".html").problems,[]);
+  assert.ok(xml.includes("<loc>"+origin+"/"+slug+".html</loc>"));
+  assert.ok(source("index.html").includes('href="/'+slug+'.html"'));
+  assert.ok(source("hizmetler.html").includes('href="/'+slug+'.html"'));
+  assert.ok(h.includes("hizmet=genel-muayene&amp;tur="+species+"#online-randevu"));
+  const schema=JSON.parse(h.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1]);
+  assert.equal(schema["@graph"][0]["@type"],"WebPage");
  }
 });
