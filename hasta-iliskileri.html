@@ -861,7 +861,7 @@
 <form action="/hasta-iliskileri.html?form=success#online-randevu" class="form" data-netlify="true" method="POST" name="online-randevu" netlify-honeypot="bot-field">
 <input name="form-name" type="hidden" value="online-randevu"/>
 <input name="subject" type="hidden" value="Yeni randevu talebi — %{submissionId}"/>
-<input name="form_surumu" type="hidden" value="2026-07-admin-v5"/>
+<input name="form_surumu" type="hidden" value="2026-12-admin-v6"/>
 <input id="talepZamani" name="talep_zamani" type="hidden" value=""/>
 <input id="randevuTarihIso" name="tarih_iso" type="hidden" value=""/>
 <input name="randevu_durumu" type="hidden" value="onay-bekleyen-talep"/>
@@ -897,11 +897,13 @@
 <option value="20 yaş üzeri">20 yaş üzeri</option>
 <option value="Bilinmiyor">Yaşı bilinmiyor</option>
 </select>
-<input aria-label="Irk veya Cins" name="irk_cins" placeholder="Irk / Cins (örn. Tekir, British) *" required="" type="text"/>
 <select aria-label="Hayvan Türü" id="hayvanTuru" name="hayvan_turu" required="">
-<option value="">Hayvan Türü</option>
+<option value="">Hayvan Türü *</option>
 <option value="Kedi">Kedi</option>
 <option value="Köpek">Köpek</option>
+</select>
+<select aria-label="Irk veya Cins (isteğe bağlı)" id="hayvanIrki" name="irk_cins" disabled="">
+<option value="">Önce hayvan türünü seçiniz</option>
 </select>
 <!-- Özel datepicker -->
 <div class="date-input">
@@ -1206,6 +1208,20 @@
 
     /* ===== Klinik hasta kapsamı: yalnızca kedi ve köpek ===== */
     const hayvanTuru = document.getElementById('hayvanTuru');
+    const hayvanIrki = document.getElementById('hayvanIrki');
+    const breedChoices = {
+      Kedi: ['Tekir', 'British Shorthair', 'Scottish Fold', 'İran Kedisi', 'Siyam', 'Van Kedisi', 'Ankara Kedisi', 'Maine Coon', 'Melez', 'Diğer kedi ırkı', 'Bilinmiyor'],
+      Köpek: ['Golden Retriever', 'Labrador Retriever', 'Alman Çoban Köpeği', 'Poodle', 'Pomeranian', 'Terrier', 'Shih Tzu', 'Kangal', 'Melez', 'Diğer köpek ırkı', 'Bilinmiyor']
+    };
+    function syncBreedChoices(){
+      if(!hayvanIrki) return;
+      const choices = Object.hasOwn(breedChoices, hayvanTuru?.value) ? breedChoices[hayvanTuru.value] : [];
+      hayvanIrki.replaceChildren(new Option(choices.length ? 'Irk seçiniz (isteğe bağlı)' : 'Önce hayvan türünü seçiniz', ''));
+      for(const breed of choices) hayvanIrki.add(new Option(breed, breed));
+      hayvanIrki.disabled = choices.length === 0;
+    }
+    hayvanTuru?.addEventListener('change', syncBreedChoices);
+    syncBreedChoices();
 
     const today = new Date();
     today.setHours(0,0,0,0);
@@ -1631,7 +1647,7 @@
           const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body});
           if(!response.ok)throw new Error(`Gönderim hatası: ${response.status}`);
           setAppointmentStatus('success','Randevu talebiniz alınmıştır.','Tarih ve saat telefonla teyit edilecektir.');
-          appointmentForm.reset();if(input)input.value='';if(isoInput)isoInput.value='';syncConsentUI();
+          appointmentForm.reset();syncBreedChoices();if(input)input.value='';if(isoInput)isoInput.value='';syncConsentUI();
         }catch(error){console.error('Randevu gönderimi başarısız:',error);setAppointmentStatus('error','Talebiniz gönderilemedi.','İnternet bağlantınızı kontrol edip tekrar deneyin. Acil durumlarda 0332 322 32 20 numarasını arayın.')}
         finally{appointmentForm.removeAttribute('aria-busy');if(submit){submit.disabled=!termsCheck?.checked;submit.textContent=oldText}}
       });

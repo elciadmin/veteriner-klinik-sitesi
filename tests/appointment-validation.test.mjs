@@ -20,3 +20,19 @@ test("atomic deduplication and distinct later submission",async()=>{const{handle
 test("private publish filter",()=>{const s=readFileSync(new URL("../scripts/build-site.mjs",import.meta.url),"utf8");const body=s.slice(s.indexOf("function isPrivateBuildEntry"),s.indexOf("const escapeHtml"));const f=new Function(body+"return isPrivateBuildEntry;")();for(const n of [".env",".env.local",".ENV.PRODUCTION",".git",".npmrc","credentials.json","private.pem","private.key","id_rsa","private.pfx",".ssh"])assert.equal(f(n),true,n);for(const n of [".well-known","index.html","elci-logo.png","robots.txt","sitemap.xml"])assert.equal(f(n),false,n);assert.match(s,/if \(isPrivateBuildEntry\(entry.name\)\) continue;/);});
 
 test("public appointment form offers only cat and dog species",()=>{const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");const select=h.match(/<select\b[^>]*id="hayvanTuru"[^>]*>([\s\S]*?)<\/select>/i);assert.ok(select);assert.deepEqual([...select[1].matchAll(/<option[^>]*value="([^"]*)"/g)].map(x=>x[1]),["","Kedi","Köpek"]);assert.ok(!/hayvan_turu_diger|digerHayvanTuru/.test(h));});
+
+test("breed selector is optional and scoped to the selected species",()=>{
+ const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
+ const select=h.match(/<select\b[^>]*id="hayvanIrki"[^>]*>/i);
+ assert.ok(select);assert.match(select[0],/name="irk_cins"/);assert.doesNotMatch(select[0],/\brequired\b/);
+ const code=h.slice(h.indexOf("    const breedChoices = {"),h.indexOf("    hayvanTuru?.addEventListener('change', syncBreedChoices);"));
+ class OptionMock {constructor(label,value){this.label=label;this.value=value}}
+ const species={value:""};
+ const breed={disabled:false,options:[],replaceChildren(...opts){this.options=opts;this.value="";},add(opt){this.options.push(opt);}};
+ const sync=new Function("hayvanTuru","hayvanIrki","Option",code+"return syncBreedChoices;")(species,breed,OptionMock);
+ sync();assert.equal(breed.disabled,true);
+ species.value="Kedi";sync();assert.equal(breed.disabled,false);assert.ok(breed.options.some(o=>o.value==="Tekir"));assert.ok(!breed.options.some(o=>o.value==="Kangal"));
+ breed.value="Tekir";species.value="Köpek";sync();assert.equal(breed.value,"");assert.ok(breed.options.some(o=>o.value==="Kangal"));assert.ok(!breed.options.some(o=>o.value==="Tekir"));assert.ok(breed.options.some(o=>o.value==="Bilinmiyor"));
+ species.value="Kuş";sync();assert.equal(breed.disabled,true);assert.equal(breed.options.length,1);
+ assert.match(h,/appointmentForm\.reset\(\);syncBreedChoices\(\)/);
+});
