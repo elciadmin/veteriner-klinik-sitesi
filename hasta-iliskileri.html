@@ -1621,7 +1621,7 @@
 
     if(appointmentForm){
       const query=new URLSearchParams(window.location.search);
-      const serviceChoices={"kedi-kopek-kisirlastirma": "Kısırlaştırma Operasyonu", "laboratuvar": "Laboratuvar (Kan/İdrar)", "dogum-jinekoloji": "Doğum ve Jinekoloji", "agiz-dis-sagligi": "Diş & Ağız Sağlığı"};
+      const serviceChoices={"asi-koruyucu-saglik": "Aşı & Koruyucu Sağlık","kedi-kopek-kisirlastirma": "Kısırlaştırma Operasyonu", "laboratuvar": "Laboratuvar (Kan/İdrar)", "dogum-jinekoloji": "Doğum ve Jinekoloji", "agiz-dis-sagligi": "Diş & Ağız Sağlığı"};
       const preselected=Object.hasOwn(serviceChoices,query.get('hizmet'))?serviceChoices[query.get('hizmet')]:null;
       const serviceSelect=document.getElementById('hizmetTuru');
       if(preselected&&serviceSelect&&Array.from(serviceSelect.options).some(o=>o.value===preselected))serviceSelect.value=preselected;

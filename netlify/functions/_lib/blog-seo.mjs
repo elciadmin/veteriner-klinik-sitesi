@@ -3,7 +3,7 @@ export const ORIGIN = "https://xn--eliveterinerklinii-8ub94i.com";
 export const API = "https://elci-content-api.elcivetklinik.workers.dev";
 const LOGO = ORIGIN + "/assets/img/uploads/elci-logo.png";
 const BRAND = "Elçi Veteriner Kliniği";
-const STATIC = ["/", "/about", "/hizmetler.html", "/blog.html", "/sss.html", "/hasta-iliskileri.html", "/kvkk.html", "/kedi-kopek-kisirlastirma.html", "/laboratuvar.html", "/dogum-jinekoloji.html", "/agiz-dis-sagligi.html"];
+const STATIC = ["/", "/about", "/hizmetler.html", "/blog.html", "/sss.html", "/hasta-iliskileri.html", "/kvkk.html", "/kedi-kopek-kisirlastirma.html", "/laboratuvar.html", "/dogum-jinekoloji.html", "/agiz-dis-sagligi.html", "/asi-koruyucu-saglik.html"];
 export const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const validSlug = s => typeof s === "string" && /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,159}$/u.test(s);
 export const postUrl = s => ORIGIN + "/blog-post.html?slug=" + encodeURIComponent(s);

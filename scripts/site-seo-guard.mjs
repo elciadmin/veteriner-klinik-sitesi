@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 export const ORIGIN="https://xn--eliveterinerklinii-8ub94i.com";
-export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html","kedi-kopek-kisirlastirma.html":"/kedi-kopek-kisirlastirma.html","laboratuvar.html":"/laboratuvar.html","dogum-jinekoloji.html":"/dogum-jinekoloji.html","agiz-dis-sagligi.html":"/agiz-dis-sagligi.html"};
+export const PUBLIC_PAGES={"index.html":"/","about.html":"/about","hizmetler.html":"/hizmetler.html","blog.html":"/blog.html","sss.html":"/sss.html","hasta-iliskileri.html":"/hasta-iliskileri.html","kedi-kopek-kisirlastirma.html":"/kedi-kopek-kisirlastirma.html","laboratuvar.html":"/laboratuvar.html","dogum-jinekoloji.html":"/dogum-jinekoloji.html","agiz-dis-sagligi.html":"/agiz-dis-sagligi.html","asi-koruyucu-saglik.html":"/asi-koruyucu-saglik.html"};
 export const competingName=value=>/meram\s+veteriner\s+klini[ğg][iı]/iu.test(String(value||""));
 const attr=(tag,key)=>tag.match(new RegExp("\\b"+key+"\\s*=\\s*([\"'])(.*?)\\1","i"))?.[2]||"";
 const htmlEscape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -49,6 +49,14 @@ const CLINIC_PROFILES=[
   "https://www.google.com/maps?cid=6877761339064229587",
   "https://yandex.com.tr/maps/org/elci_veteriner_klinigi/19011128459/"
 ];
+const DIRECT_GUIDES=[
+ ["Kedi ve Köpek Kısırlaştırma","kedi-kopek-kisirlastirma.html"],
+ ["Hemogram, Biyokimya ve Laboratuvar","laboratuvar.html"],
+ ["Kedi ve Köpek Doğum ve Jinekoloji","dogum-jinekoloji.html"],
+ ["Kedi ve Köpek Ağız ve Diş Sağlığı","agiz-dis-sagligi.html"],
+ ["Kedi ve Köpek Aşı ve Koruyucu Sağlık","asi-koruyucu-saglik.html"]
+];
+const serviceId=file=>ORIGIN+"/"+file+"#service";
 const SERVICE_ANCHORS=[
  ["Cerrahi Operasyonlar ve Kısırlaştırma","cerrahi"],
  ["İç Hastalıkları","ic-hastaliklari"],
@@ -81,6 +89,8 @@ export function normalizeClinicSchema(html,file){
         node.address.postalCode="42090";
       }
       if(node.address){
+        // Coordinates are the public Google Maps marker we verified for the clinic.
+        node.geo={"@type":"GeoCoordinates",latitude:37.8693662,longitude:32.4734638};
         node.sameAs=[...new Set([...(Array.isArray(node.sameAs)?node.sameAs:[]),...CLINIC_PROFILES])];
         node.hasMap="https://www.google.com/maps?cid=6877761339064229587";
       }
@@ -93,6 +103,20 @@ export function normalizeClinicSchema(html,file){
           service.provider={"@id":CLINIC_ID};
         }
       }
+      if(file==="index.html"||file==="hizmetler.html"){
+        node.hasOfferCatalog??={"@type":"OfferCatalog",name:"Kedi ve Köpek Hizmetleri",itemListElement:[]};
+        node.hasOfferCatalog.itemListElement??=[];
+        for(const [name,guide] of DIRECT_GUIDES){
+          if(!html.includes('href="/'+guide+'"'))throw Error("Missing public guide link: "+guide);
+          if(!node.hasOfferCatalog.itemListElement.some(o=>o.itemOffered?.["@id"]===serviceId(guide))){
+            node.hasOfferCatalog.itemListElement.push({"@type":"Offer",itemOffered:{"@type":"Service","@id":serviceId(guide),name,url:ORIGIN+"/"+guide,provider:{"@id":CLINIC_ID}}});
+          }
+        }
+      }
+    }
+    if(types.includes("Service")&&DIRECT_GUIDES.some(([,guide])=>file===guide)&&node.url===ORIGIN+"/"+file){
+      node["@id"]=serviceId(file);
+      node.provider={"@id":CLINIC_ID};
     }
     for(const value of Object.values(node))visit(value);
   }
@@ -116,6 +140,7 @@ export function normalizeClinicSchema(html,file){
 
 export async function optimizePublicPage(html,file,dist){
   html=normalizeClinicSchema(html,file);
+  if(competingName(html))throw Error(file+": competing business name in public HTML");
   const imageTags=[...html.matchAll(/<img\b[^>]*>/gi)];
   const known=new Map();
   for(const m of imageTags){

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-  const detailRoutes = {"cerrahi": "/kedi-kopek-kisirlastirma.html", "goruntuleme-lab": "/laboratuvar.html", "agiz-dis": "/agiz-dis-sagligi.html", "dogum-jinekoloji": "/dogum-jinekoloji.html"};
+  const detailRoutes = {"koruyucu":"/asi-koruyucu-saglik.html","cerrahi": "/kedi-kopek-kisirlastirma.html", "goruntuleme-lab": "/laboratuvar.html", "agiz-dis": "/agiz-dis-sagligi.html", "dogum-jinekoloji": "/dogum-jinekoloji.html"};
   const detailHref = item => Object.hasOwn(detailRoutes,item.id) ? detailRoutes[item.id] : (item.href || `/hizmetler.html#${item.id}`);
   const card = item => `
     <article class="s-card" id="${esc(item.id)}" data-service-id="${esc(item.id)}">

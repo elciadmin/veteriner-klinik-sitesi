@@ -25,8 +25,8 @@ test("public site links and structured data point to the verified clinic Faceboo
   }
 });
 
-test("four service pages are crawlable, distinct and connected to the live appointment form",()=>{
- const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi"];
+test("five service pages are crawlable, distinct and connected to the live appointment form",()=>{
+ const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"];
  const urls=sitemap([]), hub=readFileSync(new URL("../hizmetler.html",import.meta.url),"utf8"),home=readFileSync(new URL("../index.html",import.meta.url),"utf8");
  const titles=new Set(),descriptions=new Set();
  for(const slug of files){
@@ -40,5 +40,23 @@ test("four service pages are crawlable, distinct and connected to the live appoi
    const data=JSON.parse(h.match(/<script type="application\/ld\+json">([^]*?)<\/script>/)[1]);
    assert.equal(data["@graph"][0].url,origin+"/"+file);
  }
- assert.equal(titles.size,4);assert.equal(descriptions.size,4);
+ assert.equal(titles.size,5);assert.equal(descriptions.size,5);
+});
+
+test("service graph links every guide to the actual Elçi entity, no competing identity",()=>{
+ const files=["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"];
+ const source=file=>readFileSync(new URL("../"+file,import.meta.url),"utf8");
+ for(const file of Object.keys(PUBLIC_PAGES))assert.equal(competingName(source(file)),false,file);
+ for(const file of ["index.html","hizmetler.html"]){
+  const h=normalizeClinicSchema(source(file),file);
+  const json=[...h.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)].map(m=>JSON.parse(m[1]));
+  const clinic=json.flatMap(x=>x["@graph"]||[x]).find(x=>x["@id"]===origin+"/#klinik");
+  assert.ok(clinic);assert.deepEqual(clinic.geo,{"@type":"GeoCoordinates",latitude:37.8693662,longitude:32.4734638});
+  for(const slug of files){
+   const id=origin+"/"+slug+".html#service",offer=clinic.hasOfferCatalog.itemListElement.find(o=>o.itemOffered?.["@id"]===id);
+   assert.ok(offer,slug);assert.equal(offer.itemOffered.provider["@id"],origin+"/#klinik");
+   const h=normalizeClinicSchema(source(slug+".html"),slug+".html");
+   assert.ok(h.includes(JSON.stringify("@id")+":"+JSON.stringify(id)));
+  }
+ }
 });

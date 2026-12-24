@@ -49,10 +49,10 @@ test("jinekoloji appointment category accepted in the private intake",async()=>{
 test("service-link selection only uses the fixed allowed values",()=>{
  const h=readFileSync(new URL("../hasta-iliskileri.html",import.meta.url),"utf8");
  const code=h.slice(h.indexOf("const query=new URLSearchParams(window.location.search);"),h.indexOf("      if(query.get('form')"));
- const opts=["Kısırlaştırma Operasyonu","Laboratuvar (Kan/İdrar)","Doğum ve Jinekoloji","Diş & Ağız Sağlığı"];
+ const opts=["Kısırlaştırma Operasyonu","Laboratuvar (Kan/İdrar)","Doğum ve Jinekoloji","Diş & Ağız Sağlığı","Aşı & Koruyucu Sağlık"];
  const select={value:"",options:opts.map(value=>({value}))},doc={getElementById:()=>select};
  const run=new Function("window","document",code);
- for(const [i,slug] of ["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi"].entries()){
+ for(const [i,slug] of ["kedi-kopek-kisirlastirma","laboratuvar","dogum-jinekoloji","agiz-dis-sagligi","asi-koruyucu-saglik"].entries()){
   select.value="";run({location:{search:"?hizmet="+slug}},doc);assert.equal(select.value,opts[i]);
  }
  select.value="";run({location:{search:"?hizmet=constructor"}},doc);assert.equal(select.value,"");
