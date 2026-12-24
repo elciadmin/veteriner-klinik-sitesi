@@ -116,6 +116,44 @@ function editorial(data,imgs){
   }).join("");
 }
 function faq(data){return array(data.faq).filter(x=>x&&text(x.question)&&text(x.answer)).slice(0,12).map(x=>({question:text(x.question),answer:text(x.answer)}));}
+// Explicit topic-to-guide mapping. No clinical prose is changed; no user-provided
+// URL or unpublished article can become a guide link.
+const GUIDE_RULES=[
+ ["asi-koruyucu-saglik","Aşı ve koruyucu sağlık",/\b(?:asi(?:lama\w*|lar\w*|si\w*|nin|ya|yi|dan)?|parazit\w*|mikrocip\w*|koruyucu hekimlik)\b/],
+ ["kedi-kopek-kisirlastirma","Kısırlaştırma",/\b(?:kisirlastir\w*|sterilizasyon\w*)\b/],
+ ["agiz-dis-sagligi","Ağız ve diş sağlığı",/\b(?:dis (?:saglig\w*|tas\w*|eti\w*|temiz\w*|cek\w*|muayen\w*|bakim\w*)|agiz\w*|periodontal\w*|gingivit\w*|tartar\w*)\b/],
+ ["dogum-jinekoloji","Doğum ve jinekoloji",/\b(?:gebelik\w*|hamile\w*|dogum\w*|jinekoloji\w*|pyometra\w*|meme enfeksiyon\w*|meme enfeksion\w*)\b/],
+ ["laboratuvar","Hemogram ve biyokimya",/\b(?:laboratuvar\w*|hemogram\w*|biyokimya\w*|kan tahlil\w*|idrar tahlil\w*)\b/],
+ ["cerrahi-operasyonlar","Cerrahi değerlendirme",/\b(?:cerrahi\w*|ameliyat\w*|anestezi\w*|operasyon\w*)\b/],
+ ["ic-hastaliklari","İç hastalıkları",/\b(?:ic hastalik\w*|bobrek\w*|diyabet\w*|kusma\w*|ishal\w*|astim\w*|idrar yolu\w*)\b/],
+ ["genel-muayene","Genel muayene",/\b(?:muayene\w*|saglik kontrol\w*|ilk ziyaret\w*)\b/],
+ ["kedi-sagligi","Kedi sağlığı",/\b(?:kedi\w*)\b/],
+ ["kopek-sagligi","Köpek sağlığı",/\b(?:kopek\w*)\b/]
+];
+const foldTopic=x=>String(x??"").toLocaleLowerCase("tr-TR").replace(/ı/g,"i").normalize("NFD").replace(/\p{M}/gu,"").replace(/[-_]+/g," ");
+export function topicsForArticle(item){
+  const d=item?.data??{};
+  const corpus=[item?.slug,d.title,d.category].map(foldTopic).join(" ");
+  return GUIDE_RULES.filter(([, ,match])=>match.test(corpus)).map(([slug,label])=>({slug,label,url:"/"+slug+".html"}));
+}
+export function relatedArticlesForGuide(items,guide,now=Date.now()){
+  if(!GUIDE_RULES.some(([slug])=>slug===guide))return null;
+  const seen=new Set();
+  return array(items).filter(x=>active(x,now)&&topicsForArticle(x).some(y=>y.slug===guide))
+    .sort((a,b)=>(Date.parse(b.publish_at||b.data?.date)||0)-(Date.parse(a.publish_at||a.data?.date)||0))
+    .filter(x=>{if(seen.has(x.slug))return false;seen.add(x.slug);return true;})
+    .slice(0,3).map(x=>({title:text(x.data.title),url:postUrl(x.slug)}));
+}
+export async function relatedGuidesHandler(event,fetcher=fetch){
+  if(!["GET","HEAD"].includes(event.httpMethod))return response(405,"Method not allowed","text/plain");
+  const guide=event.queryStringParameters?.guide;
+  if(!GUIDE_RULES.some(([slug])=>slug===guide))return response(404,"Guide not found","text/plain");
+  try{
+    const data=await fetchPublic("/content?type=blog",fetcher);
+    if(!Array.isArray(data?.items))throw Error("Invalid list");
+    return response(200,event.httpMethod==="HEAD"?"":JSON.stringify({items:relatedArticlesForGuide(data.items,guide)}),"application/json; charset=utf-8");
+  }catch{return response(503,"Temporarily unavailable","text/plain");}
+}
 export function renderArticle(item,related=[]){
   const d=item.data, url=postUrl(item.slug), imgs=images(d), questions=faq(d);
   const title=text(d.title), seoTitle=text(d.advanced?.seoTitle)||title, desc=text(d.advanced?.seoDescription)||text(d.summary), author=text(d.advanced?.author)||BRAND;
@@ -143,6 +181,8 @@ export function renderArticle(item,related=[]){
   if(video)body='<video src="'+escape(video)+'" controls playsinline preload="metadata" style="max-width:100%;height:auto"></video>'+body;
   if(questions.length)body+='<section id="faq"><h2>Sık Sorulan Sorular</h2>'+questions.map(x=>"<h3>"+escape(x.question)+"</h3><p>"+escape(x.answer)+"</p>").join("")+"</section>";
   body+='<aside class="elci-seo-local"><h2>Elçi Veteriner Kliniği — Meram / Konya</h2><p>Bu içerik bilgilendirme amaçlıdır; muayene, tanı ve hastaya özel tedavi planının yerini tutmaz.</p><p>Havzan Mah. Yeni Meram Cad. No:17/1, Meram / Konya. Her gün 09:00–21:00.</p><p><a href="tel:+903323223220">0332 322 32 20</a> · <a href="/hasta-iliskileri.html#online-randevu">Randevu talebi</a> · <a href="/hizmetler.html">Hizmetlerimiz</a></p></aside>';
+  const guides=topicsForArticle(item).slice(0,4);
+  if(guides.length)body+='<section class="elci-seo-local" aria-label="İlgili hizmet rehberleri"><h2>İlgili hizmet rehberleri</h2><ul>'+guides.map(x=>'<li><a href="'+escape(x.url)+'">'+escape(x.label)+'</a></li>').join("")+'</ul></section>';
   const links=related.filter(x=>active(x)&&x.slug!==item.slug).slice(0,3);
   if(links.length)body+='<section><h2>İlgili yazılar</h2><ul>'+links.map(x=>'<li><a href="'+escape(postUrl(x.slug))+'">'+escape(x.data.title)+'</a></li>').join("")+"</ul></section>";
   const values={TITLE:escape(seoTitle.includes(BRAND)||seoTitle.endsWith(" | Elçi Veteriner")?seoTitle:seoTitle+" | "+BRAND),DESCRIPTION:escape(desc),HEAD:head,H1:escape(title),CATEGORY:escape(d.category||"Genel"),DATE:escape(publishedText),AUTHOR:escape(author),SUMMARY:text(d.summary)?'<p class="elci-seo-summary">'+escape(d.summary)+'</p>':"",COVER:cover&&(!visual||!array(d.editorialSections).some(b=>["image","split","gallery","cards"].includes(b?.type)))?figure(cover,true,"blog-article-cover"):"",CONTENT:body};

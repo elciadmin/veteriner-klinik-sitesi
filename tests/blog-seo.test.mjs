@@ -25,3 +25,22 @@ test("Article and breadcrumb share the canonical URL",()=>{
   assert.equal(crumbs[2].item,graph[0].url);
   assert.ok(html.includes('rel="canonical" href="'+crumbs[2].item+'"'));
 });
+
+test("guide links are based on editorial topic and do not rewrite article content",async()=>{
+ const {topicsForArticle,relatedArticlesForGuide,relatedGuidesHandler}=await import("../netlify/functions/_lib/blog-seo.mjs");
+ const article={...item,slug:"kedi-kopek-asi-takvimi-gecikmesi",data:{...item.data,title:"Kedi ve köpek aşı takvimi gecikmesi",content:"## Değerlendirme\n\nDeğişmemesi gereken orijinal metin."}};
+ const topics=topicsForArticle(article).map(x=>x.slug);
+ assert.ok(topics.includes("asi-koruyucu-saglik")&&topics.includes("kedi-sagligi")&&topics.includes("kopek-sagligi"));
+ assert.ok(!topics.includes("dogum-jinekoloji"));
+ assert.ok(!topicsForArticle({...article,slug:"ic-dis-parazit",data:{title:"İç dış parazit uygulaması"}}).some(x=>x.slug==="agiz-dis-sagligi"));
+ assert.ok(topicsForArticle({...article,slug:"kopeklerde-dis-tasi-temizligi",data:{title:"Köpeklerde diş taşı temizliği"}}).some(x=>x.slug==="agiz-dis-sagligi"));
+ const h=renderArticle(article);assert.ok(h.includes("Değişmemesi gereken orijinal metin."));assert.ok(h.includes('href="/asi-koruyucu-saglik.html"'));
+ const list=[article,{...article,slug:"draft",published:false},{...article,slug:"future",publish_at:"2099-01-01"},{...article,slug:"archived",archived:true},article];
+ const links=relatedArticlesForGuide(list,"asi-koruyucu-saglik");assert.equal(links.length,1);assert.match(links[0].url,/slug=kedi-kopek-asi-takvimi-gecikmesi/);
+ assert.deepEqual(relatedArticlesForGuide(list,"dogum-jinekoloji"),[]);
+ const event={httpMethod:"GET",queryStringParameters:{guide:"asi-koruyucu-saglik"}};
+ assert.equal((await relatedGuidesHandler(event,mock({items:list}))).statusCode,200);
+ assert.equal(JSON.parse((await relatedGuidesHandler(event,mock({items:list}))).body).items.length,1);
+ assert.equal((await relatedGuidesHandler({...event,queryStringParameters:{guide:"../admin"}},mock({items:list}))).statusCode,404);
+ assert.equal((await relatedGuidesHandler(event,mock({},500))).statusCode,503);
+});
