@@ -1,3 +1,4 @@
+import {readLargeApprovedAsset} from './publisher-large-media-core.mjs';
 import {createHash} from 'node:crypto';
 import {readApprovedAsset} from './publisher-approved-media-core.mjs';
 import {META_FORMATS,buildMetaFormatPlan} from './publisher-meta-formats.mjs';
@@ -25,7 +26,7 @@ export function makeMetaTransport({version,pageToken,fetcher=fetch}){
  upload:async(videoId,assetUrl)=>{if(!/^\d+$/.test(videoId)||new URL(assetUrl).origin!==SITE)throw Error('Invalid upload target');return unwrap(await fetcher('https://rupload.facebook.com/video-upload/'+version+'/'+videoId,{method:'POST',redirect:'error',headers:{Authorization:'OAuth '+pageToken,file_url:assetUrl},signal:AbortSignal.timeout(20000)}))}
  };
 }
-export function makeMetaFormatHandler({getUser,verifyRequestOrigin,loadMeta,getMediaStore,getJobStore,allowedEmails=[],enabled=false,version='v26.0',fetcher=fetch}){
+export function makeMetaFormatHandler({getUser,verifyRequestOrigin,loadMeta,getMediaStore,getLargeMediaStore,getJobStore,allowedEmails=[],enabled=false,version='v26.0',fetcher=fetch}){
  const account=async channel=>{const s=await loadMeta(),p=s?.selectedPage;const id=channel==='instagram'?p?.instagramBusinessAccountId:p?.id;
  if(!/^\d+$/.test(String(id||''))||!p?.pageAccessToken||!p?.id)throw Error('Hesap bağlı değil');
  return {id:String(id),token:p.pageAccessToken,stamp:createHash('sha256').update(JSON.stringify([channel,String(p.id),String(id)])).digest('hex')}}
@@ -43,7 +44,7 @@ export function makeMetaFormatHandler({getUser,verifyRequestOrigin,loadMeta,getM
   let b;try{const reader=req.body?.getReader(),parts=[];let n=0;if(!reader)throw Error();while(true){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;if(n>32000){await reader.cancel();return json({error:'Payload too large'},413)}parts.push(Buffer.from(x.value))}b=JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{return json({error:'Invalid body'},400)}
   const store=getJobStore();if(b?.resume===true&&Object.keys(b).sort().join(',')==='publicationId,resume'&&uuid.test(b.publicationId)){const old=await store.get(ownerPrefix(actor)+b.publicationId,{type:'json',consistency:'strong'});if(!old||old.actor!==actor||old.payload?.confirmedByUser!==true)return json({error:'Onaylı yayın kaydı bulunamadı'},404);if(old.lastResult?.state==='published')return json(old.lastResult);if(old.lastResult?.state==='needs_review'||old.lastResult?.state==='failed')return json(old.lastResult);b=old.payload}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!keys.has(k))||b.confirmedByUser!==true||!uuid.test(b.publicationId)||!['instagram','facebook'].includes(b.channel)||!Array.isArray(b.assets)||b.assets.length>10||typeof b.caption!=='string'||b.assets.some(x=>!x||Object.keys(x).sort().join(',')!=='id,secret'))return json({error:'Onaylı format ve medya gerekli'},400);
-  let media,plan,acc;try{const store=getMediaStore();media=await Promise.all(b.assets.map(x=>readApprovedAsset({store,id:x.id,secret:x.secret,actor})));plan=buildMetaFormatPlan({channel:b.channel,format:b.format,caption:b.caption,media,sharingDisclosureAccepted:b.sharingDisclosureAccepted,aiDisclosure:b.aiDisclosure},{allowedMediaOrigins:[SITE]});acc=await verifiedAccount(b.channel)}catch(e){return json({error:String(e.message||'Format doğrulanamadı').slice(0,180)},400)}
+  let media,plan,acc;try{const store=getMediaStore();media=await Promise.all(b.assets.map(x=>String(x.id).endsWith('.mp4')&&getLargeMediaStore?readLargeApprovedAsset({store:getLargeMediaStore(),id:x.id,secret:x.secret,actor}):readApprovedAsset({store,id:x.id,secret:x.secret,actor})));plan=buildMetaFormatPlan({channel:b.channel,format:b.format,caption:b.caption,media,sharingDisclosureAccepted:b.sharingDisclosureAccepted,aiDisclosure:b.aiDisclosure},{allowedMediaOrigins:[SITE]});acc=await verifiedAccount(b.channel)}catch(e){return json({error:String(e.message||'Format doğrulanamadı').slice(0,180)},400)}
   try{
    const execute=makeMetaFormatExecutor({channel:b.channel,accountId:acc.id,...makeMetaTransport({version,pageToken:acc.token,fetcher})});
    const key=ownerPrefix(actor)+b.publicationId,hash=payloadHash(b),job={actor,publicationId:b.publicationId,hash,payload:b,createdAt:new Date().toISOString(),lastResult:null};
