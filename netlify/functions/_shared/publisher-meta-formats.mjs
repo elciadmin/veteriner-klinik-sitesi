@@ -46,7 +46,8 @@ export function validateMetaFormat(input,{allowedMediaOrigins=[]}={}){
   return {kind:m.kind,url,mime:m.mime,bytes:m.bytes,width:m.width,height:m.height,...(m.kind==='video'?{durationSeconds:m.durationSeconds,fps:m.fps,videoCodec:m.videoCodec,audioCodec:m.audioCodec||null}:{})};
  });
  if(input.channel==='instagram'&&input.format==='carousel'&&media.some(m=>Math.abs(m.width/m.height-media[0].width/media[0].height)>0.015))throw Error('Kaydırmalı gönderinin tüm kartları aynı oranda olmalı');
- return {channel:input.channel,format:input.format,caption,media};
+ if(input.channel==='facebook'&&input.format==='reel'&&input.sharingDisclosureAccepted!==true)throw Error('Facebook Reels herkese açık paylaşım onayı gerekli');
+ return {channel:input.channel,format:input.format,caption,media,aiDisclosure:input.aiDisclosure===true};
 }
 const step=(key,op,args={},kind='mutation')=>({key,op,args,kind});
 export function buildMetaFormatPlan(input,policy){
@@ -67,7 +68,7 @@ export function buildMetaFormatPlan(input,policy){
   for(const [i,m] of p.media.entries())s('photo-'+i,'fb.photo.upload',{url:m.url,published:false});
   s('publish','fb.feed.multiphoto',{photos:p.media.map((_,i)=>'photo-'+i),caption:p.caption});
  }else if((p.format==='story'||p.format==='reel')&&p.media[0].kind==='video'){
-  const edge=p.format==='story'?'video_stories':'video_reels';s('start','fb.video.start',{edge});s('upload','fb.video.upload',{ref:'start',url:p.media[0].url});wait('ready','start');s('publish','fb.video.finish',{edge,ref:'start',caption:p.format==='story'?'':p.caption});s('verify','fb.video.verify',{ref:'start',result:'publish',edge},'read');
+  const edge=p.format==='story'?'video_stories':'video_reels';s('start','fb.video.start',{edge});s('upload','fb.video.upload',{ref:'start',url:p.media[0].url});wait('ready','start');s('publish','fb.video.finish',{edge,ref:'start',caption:p.format==='story'?'':p.caption,aiDisclosure:p.aiDisclosure});s('verify','fb.video.verify',{ref:'start',result:'publish',edge},'read');
  }else if(p.format==='story'){
   if(p.caption.trim())throw Error('Hikâye metni görsele eklenmeli');s('photo','fb.photo.upload',{url:p.media[0].url,published:false});s('publish','fb.story.photo',{ref:'photo'});
  }else{
