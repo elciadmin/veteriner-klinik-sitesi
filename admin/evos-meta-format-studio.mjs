@@ -26,7 +26,7 @@ async function init(){
  const note=el('div',null,'publisher-advanced-note');const previews=el('div',null,'evos-meta-preview-grid'),actions=el('div');form.append(note,previews,actions);ROOT.append(form);
  let prepared=null,journal=null;
  const controls=[channel,fmt,caption,files,ai,sharing];
- function lock(value){active=value;for(const e of controls)e.disabled=value}
+ function lock(value){active=value;for(const e of controls)e.disabled=value||!!journal}
  function invalid(){if(active)return;prepared=null;previews.replaceChildren();revoke();submit.disabled=true;approved.checked=false;approved.disabled=true;resume.hidden=true;journal=null}
  function fs(){return cfg.formats[channel.value]||[]}
  function update(){fmt.replaceChildren();for(const x of fs())option(fmt,x.key,x.label);changed()}
@@ -48,14 +48,15 @@ async function init(){
   try{
    const assets=[];for(const m of p.media){const a=await api(mediaPath,{method:'POST',body:m,headers:{'Content-Type':m.type,'X-EVOS-Media-Approved':'yes'}});assets.push({id:a.id,secret:a.secret})}
    journal={publicationId:crypto.randomUUID(),channel:p.channel,format:p.format,caption:p.caption,assets,confirmedByUser:true,sharingDisclosureAccepted:p.sharingDisclosureAccepted,aiDisclosure:p.aiDisclosure};
-   const r=await api(statusPath,{method:'POST',body:JSON.stringify(journal),headers:{'Content-Type':'application/json'}});showResult(r);
+   const p=journal;try{const r=await api(statusPath,{method:'POST',body:JSON.stringify(p),headers:{'Content-Type':'application/json'}});journal={publicationId:p.publicationId,resume:true};showResult(r)}finally{if(journal)journal={publicationId:p.publicationId,resume:true}}
   }catch(e){showError(note,e);if(journal){note.textContent+=' Sonuç belirsizse yeni yayın başlatmayın.';resume.hidden=false}}
-  finally{lock(false);preview.disabled=false}
+  finally{lock(false);preview.disabled=!!journal}
  });
  submit.disabled=true;approved.addEventListener('change',()=>submit.disabled=!prepared||!approved.checked||!cfg.enabled||active);
  const resume=button(actions,'Aynı yayının durumunu kontrol et',async()=>{if(!journal||active)return;lock(true);submit.disabled=true;resume.disabled=true;try{const r=await api(statusPath,{method:'POST',body:JSON.stringify(journal),headers:{'Content-Type':'application/json'}});showResult(r)}catch(e){showError(note,e)}finally{lock(false);resume.disabled=false}});
  resume.hidden=true;
- function showResult(r){if(r.state==='published'){note.textContent='Yayın doğrulandı. Platform kayıt kimliği: '+r.id;resume.hidden=true;journal=null}else if(r.state==='processing'){note.textContent='Platform işliyor. Aynı yayın için durumu kontrol edin; yeniden gönderim yok.';resume.hidden=false}else{note.textContent='Yayın sonucu doğrulanmadı veya inceleme gerekiyor. Platform geçmişini kontrol etmeden yeniden gönderim yapmayın.';resume.hidden=true;journal=null}}
+ const history=el('section',null,'card');history.append(el('h3','Formatlı yayın geçmişi'));if(cfg.historyComplete!==true)history.append(el('p','Yayın geçmişi tam doğrulanamadı.'));for(const x of cfg.history||[]){const row=el('div',null,'row');row.append(el('b',String(x.channel)+' · '+String(x.format)),el('small',String(x.createdAt||'')+' · '+String(x.state||'')));if(['prepared','processing'].includes(x.state)){button(row,'Aynı yayını kontrol et',()=>{if(active)return;journal={publicationId:x.publicationId,resume:true};lock(false);resume.hidden=false;resume.click()})}history.append(row)}ROOT.append(history);
+ function showResult(r){if(r.state==='published'){note.textContent='Yayın doğrulandı. Platform kayıt kimliği: '+r.id;resume.hidden=true;journal=null}else if(r.state==='processing'){note.textContent='Platform işliyor. Aynı yayın için durumu kontrol edin; yeniden gönderim yok.';resume.hidden=false}else{note.textContent='Yayın sonucu doğrulanmadı veya inceleme gerekiyor. Platform geçmişini kontrol etmeden yeniden gönderim yapmayın.';resume.hidden=true;if(r.state==='failed')journal=null}}
  channel.addEventListener('change',update);fmt.addEventListener('change',changed);caption.addEventListener('input',invalid);files.addEventListener('change',invalid);ai.addEventListener('change',invalid);sharing.addEventListener('change',invalid);update();
 }
 window.addEventListener('load',()=>{const id=window.netlifyIdentity;if(id){id.on('login',init);id.on('logout',()=>{epoch++;revoke();ROOT?.replaceChildren(el('p','Yetkili giriş gerekli.'))})}init()});
