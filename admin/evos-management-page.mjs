@@ -1,7 +1,8 @@
 import {buildCalendarSignal} from './evos-calendar-signal.mjs';
+import {sections,renderWorkspace} from './evos-management-workspace.mjs';
 const $=id=>document.getElementById(id),status=$('status'),work=$('work');
 const origin='https://xn--eliveterinerklinii-8ub94i.com';
-const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status'};
+const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status',history:'/.netlify/functions/publisher',content:'/.netlify/functions/evos-content-summary',backups:'/.netlify/functions/admin-backups?summary=1'};
 const labels={new:'Yeni',callback:'Geri arama',contacted:'Görüşüldü',confirmed:'Onaylandı'};
 const channelKeys=['website','facebook','instagram','youtube','gmb'];
 let selected='appointments', busy=false, timer=null, generation=0, editing=false;
@@ -12,14 +13,17 @@ function card(title){const e=node('section',null,'card');e.append(node('h2',titl
 async function request(which,{method='GET',body,query}={}){
  if(location.origin!==origin||!navigator.onLine)throw Error('Unverified');
  const path=which==='detail'?'/.netlify/functions/evos-appointment-detail':routes[which];
- if(!path||!['GET','PATCH'].includes(method)||method==='PATCH'&&which!=='appointments'||query&&which!=='detail')throw Error('Unverified');
+ if(!path||!['GET','PATCH'].includes(method)||method==='PATCH'&&which!=='appointments'||query&&!['detail','content'].includes(which))throw Error('Unverified');
  const user=identity()?.currentUser();if(!user||typeof user.jwt!=='function')throw Error('Unauthorized');
  const token=await user.jwt();if(typeof token!=='string'||!token||token.length>16000)throw Error('Unauthorized');
- const url=new URL(path,origin);if(query)url.searchParams.set('id',query);
+ const url=new URL(path,origin);if(query){if(which==='content'&&!['blog','announcements','faq'].includes(query))throw Error('Invalid collection');url.searchParams.set(which==='content'?'type':'id',query)}
  const res=await fetch(url.href,{method,headers:{Accept:'application/json',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(!res.ok)throw Object.assign(Error('Unavailable'),{status:res.status});return res.json()
 }
-const read=which=>request(which);
+const read=(which,options)=>request(which,options);
+const publicPaths=new Set(['/assets/data/services.json','/assets/data/faq.json','/assets/data/reviews.json','/assets/data/successStories.json','/assets/data/instagram-manual.json','/assets/data/site-settings.json']);
+async function readPublic(path){if(!identity()?.currentUser()||location.origin!==origin||!navigator.onLine||!publicPaths.has(path))throw Error('Unverified');const res=await fetch(new URL(path,origin).href,{method:'GET',redirect:'error',cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Unavailable');return res.json()}
+
 function button(label,fn){const b=node('button',label);b.type='button';b.addEventListener('click',fn);return b}
 function closeDetail(){editing=false;generation++;work.replaceChildren();refresh()}
 async function detail(id){
@@ -64,13 +68,15 @@ async function refresh(){
  if(!x.appointments.length)c.append(node('p','Doğrulanmış açık talep yok.'));
  for(const a of x.appointments){const r=node('div',null,'row');r.append(node('b',[a.species,a.service,a.requestedDate,a.requestedTime].filter(Boolean).join(' · ')),node('span',labels[a.status],'badge'),button('Detayı aç',()=>detail(a.id)));c.append(r)}
  c.append(node('p','Özet kişisel iletişim bilgisi göstermez. Yetkili ayrıntı ekranından karar verilebilir; yazma bağlantısı yalnız doğrulanırsa açılır.'));
- }else{
+ }else if(current==='publisher'){
  const p=await read('publisher');if(g!==generation)return;
  if(p.mode!=='read-only-configuration'||p.externalSent!==false||!p.channels)throw Error('Invalid');
  work.replaceChildren();const c=card('Bağlı dijital kanallar');for(const k of channelKeys){const a=p.channels[k];const r=node('div',null,'row');r.append(node('b',a?.label||k),node('span',a?.ready===true?'Bağlantı hazır sinyali':a?.ready===false?'Bağlantı eksik':'Doğrulanamadı','badge'));c.append(r)}c.append(node('p','Bu durumlar hesap yapılandırmasına aittir; gerçek yayın teslimatı doğrulanmış değildir.'));message('Kanal durumu okundu.')
+ }else{
+ const content=await renderWorkspace(current,{read,readPublic,appointments:x.appointments});if(g!==generation||!identity()?.currentUser())return;work.replaceChildren(content);message(sections[current]+' · güvenli kaynak okuması; yazma kapalı.');
  }
- }catch{if(g===generation){work.replaceChildren();if(!calendarVerified)unavailable();message(calendarVerified?'Sosyal medya durumu doğrulanamadı; randevu bağlantısı korunuyor.':'Kaynak doğrulanamadı veya giriş gerekli. Sıfır talep varsayılmadı.')}}finally{busy=false;if(g!==generation&&identity()?.currentUser())queueMicrotask(refresh)}
+ }catch{if(g===generation){work.replaceChildren();if(!calendarVerified)unavailable();message(calendarVerified?'Seçili bölüm doğrulanamadı; randevu bağlantısı korunuyor.':'Kaynak doğrulanamadı veya giriş gerekli. Sıfır talep varsayılmadı.')}}finally{busy=false;if(g!==generation&&identity()?.currentUser())queueMicrotask(refresh)}
 }
 function authChanged(){editing=false;generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
 window.addEventListener('load',()=>{const id=identity();if(!id){message('Kimlik aracı yüklenemedi.');return}id.on('init',authChanged);id.on('login',()=>{id.close();authChanged()});id.on('logout',authChanged);id.init();authChanged()});
-$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of ['appointments','publisher'])$(k).addEventListener('click',()=>{selected=k;editing=false;generation++;work.replaceChildren();refresh()});
+$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of Object.keys(sections)){const b=$(k);if(!b)continue;b.addEventListener('click',()=>{selected=k;editing=false;generation++;work.replaceChildren();for(const item of Object.keys(sections))$(item)?.setAttribute?.('aria-pressed',String(item===k));refresh()})} $('appointments')?.setAttribute?.('aria-pressed','true');
