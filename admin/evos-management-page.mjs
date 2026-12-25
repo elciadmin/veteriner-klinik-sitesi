@@ -1,5 +1,6 @@
 import {buildCalendarSignal} from './evos-calendar-signal.mjs';
 import {sections,renderWorkspace} from './evos-management-workspace.mjs';
+import {editorTarget} from './evos-editor-routing.mjs';
 import {composerDirty,clearComposer} from './evos-publication-composer.mjs';
 import {contentDraftDirty,clearContentDrafts} from './evos-content-draft-editor.mjs';
 const $=id=>document.getElementById(id),status=$('status'),work=$('work');
@@ -82,4 +83,4 @@ async function refresh(){
 }
 function authChanged(){editing=false;generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();if(!logged){clearComposer();clearContentDrafts()}$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
 window.addEventListener('load',()=>{const id=identity();if(!id){message('Kimlik aracı yüklenemedi.');return}id.on('init',authChanged);id.on('login',()=>{id.close();authChanged()});id.on('logout',authChanged);id.init();authChanged()});
-$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of Object.keys(sections)){const b=$(k);if(!b)continue;b.addEventListener('click',()=>{selected=k;editing=false;generation++;work.replaceChildren();for(const item of Object.keys(sections))$(item)?.setAttribute?.('aria-pressed',String(item===k));refresh()})} $('appointments')?.setAttribute?.('aria-pressed','true');
+$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of Object.keys(sections)){const b=$(k);if(!b)continue;b.addEventListener('click',()=>{const target=editorTarget(k);const desktop=/Electron/i.test(navigator.userAgent||'');if(target&&identity()?.currentUser()&&(!desktop||document.documentElement.dataset.evosEditors==='true')){location.assign(target);return}selected=k;editing=false;generation++;work.replaceChildren();for(const item of Object.keys(sections))$(item)?.setAttribute?.('aria-pressed',String(item===k));refresh()})} $('appointments')?.setAttribute?.('aria-pressed','true');

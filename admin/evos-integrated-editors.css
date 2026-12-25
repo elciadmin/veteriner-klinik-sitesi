@@ -1,0 +1,23 @@
+/* Separate presentation of the existing, verified editing engines; no auth or API changes. */
+body.evos-integrated-publisher,body.evos-integrated-website{background:#f1f0fa;color:#272344;font-family:system-ui,"Segoe UI",sans-serif}
+.evos-integrated-publisher .topbar,.evos-integrated-website .admin-topbar{background:#292749!important;color:#f5f1ff!important;border-bottom:1px solid #51496d!important}
+.evos-integrated-publisher .brand,.evos-integrated-website .admin-brand{color:#fff!important}
+.evos-integrated-publisher .brand small,.evos-integrated-website .admin-brand small{color:#d9d0f2!important}
+.evos-integrated-publisher main{max-width:none!important;padding:18px!important}
+.evos-integrated-publisher .hero{background:#39315e!important;color:white!important;padding:20px!important;border-radius:12px!important}
+.evos-integrated-publisher .hero h1{font-size:27px!important;margin:5px 0!important}
+.evos-integrated-publisher .hero p{max-width:700px;color:#f2ebff!important}
+.evos-integrated-publisher .layout{grid-template-columns:minmax(0,1.2fr) minmax(290px,.8fr)!important;gap:12px!important;align-items:start}
+.evos-integrated-publisher .card,.evos-integrated-website .admin-main{border-color:#dad4ed!important}
+.evos-integrated-publisher .studio-shortcuts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+.evos-integrated-publisher .studio-shortcuts a{background:#e7def9;color:#48357f;padding:9px 11px;border-radius:8px;font-weight:650;text-decoration:none;font-size:13px}
+.evos-integrated-publisher .publisher-advanced-note{padding:10px;background:#f0e9fc;color:#4e357e;border-radius:8px;margin:8px 0;font-size:13px}
+.evos-integrated-website .admin-layout{grid-template-columns:205px minmax(0,1fr)!important}
+.evos-integrated-website .admin-sidebar{background:#292749!important;color:#eee8ff!important}
+.evos-integrated-website .admin-sidebar a{color:#f3efff!important}
+.evos-integrated-website .admin-sidebar a.active,.evos-integrated-website .admin-sidebar a:hover{background:#7254be!important;color:#fff!important}
+.evos-integrated-website .admin-sidebar .nav-caption{color:#cfc4ed!important}
+.evos-integrated-website .admin-main{padding:16px!important;min-width:0}
+.evos-integrated-website .admin-main .page-head h1{font-size:24px!important}
+.evos-integrated-website .evos-management-back{border:1px solid #8e80bc!important;margin:3px 0 10px}
+@media(max-width:850px){.evos-integrated-publisher .layout{grid-template-columns:1fr!important}.evos-integrated-website .admin-layout{grid-template-columns:minmax(0,1fr)!important}}
