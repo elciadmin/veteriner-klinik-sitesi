@@ -67,7 +67,7 @@ export function buildMetaFormatPlan(input,policy){
   for(const [i,m] of p.media.entries())s('photo-'+i,'fb.photo.upload',{url:m.url,published:false});
   s('publish','fb.feed.multiphoto',{photos:p.media.map((_,i)=>'photo-'+i),caption:p.caption});
  }else if((p.format==='story'||p.format==='reel')&&p.media[0].kind==='video'){
-  const edge=p.format==='story'?'video_stories':'video_reels';s('start','fb.video.start',{edge});s('upload','fb.video.upload',{ref:'start',url:p.media[0].url});wait('ready','start');s('publish','fb.video.finish',{edge,ref:'start',caption:p.format==='story'?'':p.caption});
+  const edge=p.format==='story'?'video_stories':'video_reels';s('start','fb.video.start',{edge});s('upload','fb.video.upload',{ref:'start',url:p.media[0].url});wait('ready','start');s('publish','fb.video.finish',{edge,ref:'start',caption:p.format==='story'?'':p.caption});s('verify','fb.video.verify',{ref:'start',result:'publish',edge},'read');
  }else if(p.format==='story'){
   if(p.caption.trim())throw Error('Hikâye metni görsele eklenmeli');s('photo','fb.photo.upload',{url:p.media[0].url,published:false});s('publish','fb.story.photo',{ref:'photo'});
  }else{
