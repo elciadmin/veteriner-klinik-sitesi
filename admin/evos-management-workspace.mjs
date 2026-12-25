@@ -1,3 +1,4 @@
+import {contentDraftEditor} from './evos-content-draft-editor.mjs';
 import {publicationComposer} from './evos-publication-composer.mjs';
 export const sections=Object.freeze({
  overview:'Genel Bakış',appointments:'Randevular',publisher:'Kanal Bağlantıları',publications:'Yayın Merkezi',calendar:'İçerik Planı',
@@ -37,7 +38,7 @@ export async function renderWorkspace(section,{read,readPublic,appointments}){
   row(c,'Finans, medya ve güvenlik','Eski işlevler korunuyor; yetki ve yazma doğrulaması ayrı','Taşıma aşaması');
  }else if(['blog','announcements','faq'].includes(section)){
   note(c,'Runtime CMS kayıtları. Eski arşivdeki kayıtlar ayrı olabilir; bu görünümde yayın/değişiklik yapılmaz.');
-  const items=await content(read,section);contentRows(c,items.filter(x=>!['trash','archive'].includes(x.status)));
+  host.prepend(contentDraftEditor(section));try{const items=await content(read,section);contentRows(c,items.filter(x=>!['trash','archive'].includes(x.status)))}catch{note(c,'Mevcut içerik kaynağı doğrulanamadı; boş kabul edilmez.')}
  }else if(section==='publications'){
   let enabled=false;try{enabled=(await read('publication')).writeEnabled===true}catch{}
   host.prepend(publicationComposer({enabled,publish:body=>read('publication',{method:'POST',body})}));
