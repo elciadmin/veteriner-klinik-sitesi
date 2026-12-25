@@ -87,7 +87,7 @@ export async function scheduledAccountStamp(channels) {
   return createHash("sha256").update(JSON.stringify(ids)).digest("hex");
 }
 
-async function channelStatus() {
+export async function channelStatus() {
   const {meta,google}=await connectionSecrets();
   const selectedMeta=meta?.selectedPage||null;
   const facebookReady=Boolean(selectedMeta?.id&&selectedMeta?.pageAccessToken);
