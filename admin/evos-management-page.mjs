@@ -3,19 +3,43 @@ const origin='https://xn--eliveterinerklinii-8ub94i.com';
 const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status'};
 const labels={new:'Yeni',callback:'Geri arama',contacted:'Görüşüldü',confirmed:'Onaylandı'};
 const channelKeys=['website','facebook','instagram','youtube','gmb'];
-let selected='appointments', busy=false, timer=null, generation=0;
+let selected='appointments', busy=false, timer=null, generation=0, editing=false;
 const message=x=>{status.textContent=x};
 const node=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 function identity(){return window.netlifyIdentity}
 function card(title){const e=node('section',null,'card');e.append(node('h2',title));work.append(e);return e}
-async function read(which){
- if(location.origin!==origin||!navigator.onLine||!Object.hasOwn(routes,which))throw Error('Unverified');
+async function request(which,{method='GET',body,query}={}){
+ if(location.origin!==origin||!navigator.onLine)throw Error('Unverified');
+ const path=which==='detail'?'/.netlify/functions/evos-appointment-detail':routes[which];
+ if(!path||!['GET','PATCH'].includes(method)||method==='PATCH'&&which!=='appointments'||query&&which!=='detail')throw Error('Unverified');
  const user=identity()?.currentUser();if(!user||typeof user.jwt!=='function')throw Error('Unauthorized');
  const token=await user.jwt();if(typeof token!=='string'||!token||token.length>16000)throw Error('Unauthorized');
- const res=await fetch(routes[which],{method:'GET',headers:{Accept:'application/json',Authorization:'Bearer '+token},redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
- if(!res.ok)throw Error('Unavailable');
- return res.json()
+ const url=new URL(path,origin);if(query)url.searchParams.set('id',query);
+ const res=await fetch(url.href,{method,headers:{Accept:'application/json',Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(15000)});
+ if(!res.ok)throw Object.assign(Error('Unavailable'),{status:res.status});return res.json()
 }
+const read=which=>request(which);
+function button(label,fn){const b=node('button',label);b.type='button';b.addEventListener('click',fn);return b}
+function closeDetail(){editing=false;generation++;work.replaceChildren();refresh()}
+async function detail(id){
+ if(editing||busy||!safeId(id))return;editing=true;const g=++generation;work.replaceChildren();message('Seçili kayıt doğrulanıyor.');
+ try{
+ const d=await request('detail',{query:id});if(g!==generation||d.id!==id||typeof d.version!=='string'||!d.version||!Object.hasOwn(labels,d.status))throw Error('Unverified');
+ const c=card('Randevu ayrıntısı');c.append(node('p','Hasta sahibi: '+d.ownerName),node('p','Hayvan: '+d.petName+' · '+d.species),node('p','Telefon: '+d.phone),node('p',d.service+' · '+d.requestedDate+' · '+d.requestedTime),node('p','Durum: '+labels[d.status]));
+ const date=node('input');date.type='date';date.value=d.confirmedDate||d.requestedDate||'';const time=node('input');time.type='time';time.value=/^\d{2}:\d{2}$/.test(d.confirmedTime)?d.confirmedTime:'';
+ const dl=node('label','Onay tarihi');dl.append(date);const tl=node('label','Onay saati');tl.append(time);c.append(dl,tl);
+ const confirmBox=node('input');confirmBox.type='checkbox';const cl=node('label','Bu kayıt için seçtiğim kararı doğruluyorum. Dış mesaj gönderilmez.');cl.prepend(confirmBox);c.append(cl);
+ const actions=node('div',null,'row');actions.append(button('Geri dön',closeDetail));let submitting=false;
+ for(const [decision,label] of [['confirmed','Onayla'],['callback','Geri arama gerekli'],['cancelled','Randevuyu reddet']])actions.append(button(label,async()=>{
+ if(submitting||!confirmBox.checked){message('Karar vermeden önce doğrulama kutusunu işaretleyin.');return}
+ if(decision==='confirmed'&&(!date.value||!time.value)){message('Onay tarihi ve saati gerekli.');return}
+ submitting=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;message('Karar işleniyor...');
+ try{const v=await request('appointments',{method:'PATCH',body:{id,expectedVersion:d.version,status:decision,requestId:crypto.randomUUID(),confirmedByUser:true,confirmedDate:decision==='confirmed'?date.value:null,confirmedTime:decision==='confirmed'?time.value:null}});if(v.externalSent!==false||v.appointment?.id!==id||v.appointment?.status!==decision)throw Error('Belirsiz sonuç');if(g!==generation)return;editing=false;generation++;work.replaceChildren();message('Karar kaydedildi. Dış mesaj gönderilmedi.');await refresh()}
+ catch(e){if(g===generation){message(e.status===409?'Kayıt değişti. Yeniden açıp kontrol edin.':e.status===423?'Randevu yazma bağlantısı henüz açılmadı.':'Karar doğrulanamadı. Yenileyip mevcut durumu kontrol edin; otomatik tekrar yapılmaz.');for(const b of actions.querySelectorAll('button'))b.disabled=b.textContent!=='Geri dön';}}
+ }));c.append(actions);message('Ayrıntı gösteriliyor · yalnız bu yetkili ekran.');
+ }catch{if(g===generation){editing=false;work.replaceChildren();message('Ayrıntılar doğrulanamadı.');const c=card('Randevu talebi');c.append(button('Listeye dön',closeDetail))}}
+}
+
 const safeId=x=>typeof x==='string'&&/^[0-9A-Za-z-]{10,140}$/.test(x);
 async function publishSignal(list,g){
  const newIds=list.filter(x=>x.status==='new').map(x=>x.id);
@@ -25,7 +49,7 @@ async function publishSignal(list,g){
 }
 function unavailable(){document.dispatchEvent(new CustomEvent('elci-verified-appointment-summary',{detail:{available:false,complete:false,hashes:[]}}))}
 async function refresh(){
- if(busy)return;busy=true;const g=generation,current=selected;
+ if(busy||editing)return;busy=true;const g=generation,current=selected;
  try{
  if(!identity()?.currentUser())throw Error('Giriş gerekli');
  const x=await read('appointments');
@@ -36,8 +60,8 @@ async function refresh(){
  if(current==='appointments'){
  work.replaceChildren();const c=card('Açık randevular');message(x.appointments.length+' açık kayıt · '+x.appointments.filter(a=>a.status==='new').length+' yeni talep');
  if(!x.appointments.length)c.append(node('p','Doğrulanmış açık talep yok.'));
- for(const a of x.appointments){const r=node('div',null,'row');r.append(node('b',[a.species,a.service,a.requestedDate,a.requestedTime].filter(Boolean).join(' · ')),node('span',labels[a.status],'badge'));c.append(r)}
- c.append(node('p','Bu özet hasta sahibi iletişim bilgisini göstermez. Onay veya değişiklik için mevcut yönetim panelini kullanın.'));
+ for(const a of x.appointments){const r=node('div',null,'row');r.append(node('b',[a.species,a.service,a.requestedDate,a.requestedTime].filter(Boolean).join(' · ')),node('span',labels[a.status],'badge'),button('Detayı aç',()=>detail(a.id)));c.append(r)}
+ c.append(node('p','Özet kişisel iletişim bilgisi göstermez. Yetkili ayrıntı ekranından karar verilebilir; yazma bağlantısı yalnız doğrulanırsa açılır.'));
  }else{
  const p=await read('publisher');if(g!==generation)return;
  if(p.mode!=='read-only-configuration'||p.externalSent!==false||!p.channels)throw Error('Invalid');
@@ -45,6 +69,6 @@ async function refresh(){
  }
  }catch{if(g===generation){work.replaceChildren();unavailable();message('Kaynak doğrulanamadı veya giriş gerekli. Sıfır talep varsayılmadı.')}}finally{busy=false;if(g!==generation&&identity()?.currentUser())queueMicrotask(refresh)}
 }
-function authChanged(){generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
+function authChanged(){editing=false;generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
 window.addEventListener('load',()=>{const id=identity();if(!id){message('Kimlik aracı yüklenemedi.');return}id.on('init',authChanged);id.on('login',()=>{id.close();authChanged()});id.on('logout',authChanged);id.init();authChanged()});
-$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of ['appointments','publisher'])$(k).addEventListener('click',()=>{selected=k;generation++;work.replaceChildren();refresh()});
+$('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of ['appointments','publisher'])$(k).addEventListener('click',()=>{selected=k;editing=false;generation++;work.replaceChildren();refresh()});
