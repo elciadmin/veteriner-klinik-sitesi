@@ -1,3 +1,4 @@
+import {publicationComposer} from './evos-publication-composer.mjs';
 export const sections=Object.freeze({
  overview:'Genel Bakış',appointments:'Randevular',publisher:'Kanal Bağlantıları',publications:'Yayın Merkezi',calendar:'İçerik Planı',
  blog:'Blog Yazıları',announcements:'Duyurular',faq:'SSS Arşivi',home:'Ana Sayfa Düzeni',homefaq:'Ana Sayfadaki SSS',services:'Hizmetler',reviews:'Yorum Arşivi',homereviews:'Ana Sayfadaki Yorumlar',stories:'Başarı Hikâyeleri',instagram:'Instagram Galerisi',media:'Görseller',finance:'Finans Yönetimi',archive:'Arşiv ve Çöp Kutusu',settings:'Ayarlar ve Güvenlik'
@@ -38,7 +39,9 @@ export async function renderWorkspace(section,{read,readPublic,appointments}){
   note(c,'Runtime CMS kayıtları. Eski arşivdeki kayıtlar ayrı olabilir; bu görünümde yayın/değişiklik yapılmaz.');
   const items=await content(read,section);contentRows(c,items.filter(x=>!['trash','archive'].includes(x.status)));
  }else if(section==='publications'){
-  const d=await publisher(read);note(c,'Mevcut Yayın Merkezi geçmişi; gönderi oluşturma ve yayınlama bu önizlemede kapalı.');publications(c,d);const q=panel(host,'Planlanmış yayınlar');schedule(q,d);
+  let enabled=false;try{enabled=(await read('publication')).writeEnabled===true}catch{}
+  host.prepend(publicationComposer({enabled,publish:body=>read('publication',{method:'POST',body})}));
+  const d=await publisher(read);note(c,'Mevcut Yayın Merkezi geçmişi. Medya yükleme ve hesap yetki değişiklikleri ayrıca taşınacak.');publications(c,d);const q=panel(host,'Planlanmış yayınlar');schedule(q,d);
  }else if(section==='calendar'){
   const rs=await Promise.allSettled([publisher(read),content(read,'blog'),content(read,'announcements')]);
   if(rs[0].status==='fulfilled')schedule(c,rs[0].value);else note(c,'Sosyal yayın takvimi doğrulanamadı.');
