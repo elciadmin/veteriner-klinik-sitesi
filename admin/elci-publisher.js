@@ -354,7 +354,7 @@
     const setup = data.appSetup || {};
 
     const googleText = google.connected
-      ? (google.gbpReady ? "YouTube + Google İşletme bağlı" : "YouTube bağlı · Google İşletme erişimi bekleniyor")
+      ? ((google.gbpReady ? "YouTube + Google İşletme bağlı" : "YouTube bağlı · Google İşletme erişimi bekleniyor") + (google.youtubeChannelVerified ? " · Elçi kanal kimliği doğrulandı" : " · kanal kimliği henüz doğrulanmadı"))
       : (setup.google ? "Bağlanmaya hazır" : "Google OAuth uygulama bilgileri eksik");
     const metaText = meta.connected
       ? (meta.selectedPage ? meta.selectedPage.name + (meta.selectedPage.instagramUsername ? " · @" + meta.selectedPage.instagramUsername : "") : "Hesap bağlı · Facebook Sayfası seçilmeli")
@@ -376,6 +376,7 @@
           ? '<button type="button" class="disconnect-btn" data-disconnect="google">Ayır</button>'
           : '<button type="button" class="connect-btn" data-connect="google" ' + (setup.google ? "" : "disabled") + '>Google’ı Bağla</button>') +
       '</div>' +
+      (google.connected&&!google.youtubeChannelVerified ? '<button type="button" class="connect-btn" data-google-identity-upgrade>YouTube kanal kimliği iznini yenile</button><p class="connection-note">Mevcut bağlantıyı ayırmadan salt okunur kanal doğrulama izni isteyin.</p>' : '') +
       (!setup.encryption ? '<p class="connection-note">OAuth şifreleme anahtarı eksik; bağlantılar güvenli şekilde saklanamaz.</p>' : '') +
       (setup.callbackUrl ? '<p class="connection-note"><strong>OAuth dönüş adresi:</strong><br><code>' + esc(setup.callbackUrl) + '</code></p>' : '');
 
@@ -702,6 +703,20 @@
         toast(error.message);
         rescan.disabled = false;
       }
+      return;
+    }
+    const upgrade=event.target.closest("[data-google-identity-upgrade]");
+    if(upgrade){
+      if(document.documentElement.dataset.evosEditors==="true"){toast("Google izin ekranı için web tarayıcısındaki Elçi Yayın Merkezi'ni kullanın.");return;}
+      upgrade.disabled=true;
+      try{
+        const data=await oauthApi("POST","start",{provider:"google",purpose:"youtube-identity"});
+        const u=new URL(data.url);
+        if(u.origin!=="https://accounts.google.com"||u.pathname!=="/o/oauth2/v2/auth"||u.username||u.password||u.hash)throw Error("Güvenli Google yetkilendirme adresi alınamadı.");
+        const redirect=new URL(u.searchParams.get("redirect_uri"));
+        if(redirect.origin!==location.origin||redirect.pathname!=="/.netlify/functions/publisher-oauth"||redirect.searchParams.get("action")!=="callback")throw Error("Geçersiz dönüş adresi.");
+        window.location.assign(u.href);
+      }catch(error){toast(error.message);upgrade.disabled=false;}
       return;
     }
     const connect = event.target.closest("[data-connect]");
