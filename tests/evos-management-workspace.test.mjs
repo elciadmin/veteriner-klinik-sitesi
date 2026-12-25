@@ -12,7 +12,7 @@ test('only official authenticated editor GET calls fixed runtime endpoint',async
  const bad=makeContentSummaryHandler({...deps,getUser:async()=>({roles:['patient']})});assert.equal((await bad(request())).status,403);assert.equal(count,0);
  const resp=await ok(request());assert.equal(resp.status,200);assert.equal((await resp.json()).externalSent,false);assert.equal(count,1);
 });
-class N {constructor(tag){this.tagName=tag;this.children=[];this.textContent=''}append(...xs){this.children.push(...xs)}}
+class N {constructor(tag){this.tagName=tag;this.children=[];this.textContent=''}append(...xs){this.children.push(...xs)}prepend(...xs){this.children.unshift(...xs)}replaceChildren(...xs){this.children=xs}addEventListener(){}}
 const flatten=x=>[x.textContent,...x.children.flatMap(flatten)].join('\n');
 test('workspace provides 19 distinct sections and safe text-only real content summaries',async()=>{
  globalThis.document={createElement:tag=>new N(tag)};
@@ -22,7 +22,7 @@ test('workspace provides 19 distinct sections and safe text-only real content su
  const overview=await renderWorkspace('overview',{appointments:[{status:'new'},{status:'new'}]});assert.match(flatten(overview),/Bekleyen randevu talepleri[\s\S]*2/);
  const f=await renderWorkspace('finance',{});assert.match(flatten(f),/henüz taşınmış değildir/);
 });
-test('source failures are not mislabeled as zero',async()=>{globalThis.document={createElement:tag=>new N(tag)};await assert.rejects(renderWorkspace('blog',{read:async()=>({type:'blog',complete:false,items:[]})}));const s=await renderWorkspace('settings',{read:async()=>{throw Error('offline')}});assert.match(flatten(s),/doğrulanamadı/)});
+test('source failures are not mislabeled as zero',async()=>{globalThis.document={createElement:tag=>new N(tag)};const incomplete=await renderWorkspace('blog',{read:async()=>({type:'blog',complete:false,items:[]})});assert.match(flatten(incomplete),/boş kabul edilmez/);assert.doesNotMatch(flatten(incomplete),/Doğrulanmış kaynakta kayıt yok/);const s=await renderWorkspace('settings',{read:async()=>{throw Error('offline')}});assert.match(flatten(s),/doğrulanamadı/)});
 
 import {makeDesktopPublisher} from '../netlify/functions/_shared/evos-desktop-publisher-core.mjs';
 import {buildPublishPayload} from '../admin/evos-publication-composer.mjs';
@@ -43,3 +43,6 @@ test('draft preview maps clinic clock to UTC and creates id without external act
  const p=buildPublishPayload({title:' Test ',text:' Synthetic ',channels:['youtube'],publishAt:'2099-01-01T20:30'});
  assert.equal(p.publishAt,'2099-01-01T17:30:00.000Z');assert.equal(p.title,'Test');assert.match(p.publicationId,/^[0-9a-f-]{36}$/);assert.throws(()=>buildPublishPayload({title:'',text:'',channels:[]}));
 });
+
+import {contentDraftEditor,clearContentDrafts} from '../admin/evos-content-draft-editor.mjs';
+test('website draft editor never exposes a publish action before integration',()=>{globalThis.document={createElement:tag=>new N(tag)};clearContentDrafts();const p=contentDraftEditor('blog');assert.match(flatten(p),/henüz mevcut site kaydına yazılmaz/i);assert.match(flatten(p),/Taslağı önizle/);assert.throws(()=>contentDraftEditor('invalid'));});
