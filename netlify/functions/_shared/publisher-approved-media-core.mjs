@@ -60,7 +60,7 @@ export async function readApprovedAsset({store,id,secret,actor,now=Date.now()}){
  const x=await record(store,id,secret,now);if(!x||x.metadata.owner!==actor)throw Error('Medya sahibi veya süresi doğrulanamadı');
  const meta=inspectMedia(x.data,x.metadata.mime);return {...meta,url:mediaUrl(id,secret)};
 }
-export function makeApprovedMediaHandler({getUser,verifyRequestOrigin,getStore,allowedEmails=[],now=()=>Date.now()}){
+export function makeApprovedMediaHandler({getUser,verifyRequestOrigin,getStore,allowedEmails=[],enabled=true,now=()=>Date.now()}){
  return async req=>{
   const u=new URL(req.url);if(u.origin!==SITE)return json({error:'Official origin required'},423);
   if(['GET','HEAD'].includes(req.method)){
@@ -72,6 +72,7 @@ export function makeApprovedMediaHandler({getUser,verifyRequestOrigin,getStore,a
    return new Response(req.method==='HEAD'?null:b,{status:200,headers});
   }
   if(req.method!=='POST')return json({error:'Unsupported method'},405);
+  if(!enabled)return json({error:'Medya yükleme bağlantısı henüz kapalı'},423);
   let user;try{user=await getUser()}catch{return json({error:'Unauthorized'},401)}
   if(!user)return json({error:'Unauthorized'},401);
   const roles=Array.isArray(user.roles)?user.roles:[];
