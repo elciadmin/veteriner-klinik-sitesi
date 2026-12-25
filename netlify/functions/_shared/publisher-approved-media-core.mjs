@@ -42,8 +42,8 @@ function mp4(b){
  }
  if(!video)throw Error('Video izlenemedi');return{...video,audioCodec:audio};
 }
-export function inspectMedia(bytes,mime){
- const b=Buffer.from(bytes);if(!b.length||b.length>MAX_MEDIA_BYTES)throw Error('Dosya 4 MiB sınırını aşıyor');
+export function inspectMedia(bytes,mime,{maxBytes=MAX_MEDIA_BYTES}={}){
+ const b=Buffer.from(bytes);if(!b.length||b.length>maxBytes||maxBytes>18*1024*1024)throw Error('Dosya güvenli medya sınırını aşıyor');
  if(mime==='image/jpeg')return jpeg(b);
  if(mime==='video/mp4')return mp4(b);
  throw Error('JPEG veya MP4 gerekli');
