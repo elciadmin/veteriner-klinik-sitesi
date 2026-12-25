@@ -17,6 +17,8 @@ const partKey=(id,n)=>'part/'+id+'/'+String(n);
 async function assetMeta(store,id,t,now){if(!idOk(id)||!tokenOk(t))return null;const x=await store.getMetadata(assetKey(id),{consistency:'strong'});const m=x?.metadata;if(!m||!sameSecret(m,t)||!Number.isFinite(m.expiresAt)||m.expiresAt<=now||m.mime!=='video/mp4'||!Number.isSafeInteger(m.bytes)||m.bytes>LARGE_MAX)return null;return m}
 export async function readLargeApprovedAsset({store,id,secret,actor,now=Date.now()}){const m=await assetMeta(store,id,secret,now);if(!m||m.owner!==actorHash(actor)||!m.media||m.media.kind!=='video'||m.media.bytes!==m.bytes)throw Error('Büyük medya yetkisi, süresi veya doğrulaması eksik');return {...m.media,url:urlFor(id,secret),expiresAt:m.expiresAt}}
 export function streamSlice(buffer,start=0,end=buffer.length){let pos=start;return new ReadableStream({pull(c){if(pos>=end){c.close();return}const next=Math.min(pos+256*1024,end);c.enqueue(buffer.subarray(pos,next));pos=next}})}
+// Bounded housekeeping of expired temporary upload copies only; no originals or other stores.
+export async function purgeExpiredLarge(store,now,limit=40){let checked=0,removed=0;for await(const page of store.list({paginate:true})){for(const item of page.blobs){if(++checked>limit)return removed;if(!/^(asset|upload|part|quota)\//.test(item.key))continue;const x=await store.getMetadata(item.key,{consistency:'strong'});if(Number.isFinite(x?.metadata?.expiresAt)&&x.metadata.expiresAt<=now){await store.delete(item.key);removed++}}}return removed}
 export function makeLargeMediaHandler({getUser,verifyRequestOrigin,getStore,allowedEmails=[],enabled=false,now=()=>Date.now()}){
  return async req=>{
   const u=new URL(req.url);if(u.origin!==SITE)return json({error:'Official origin required'},423);
@@ -40,10 +42,11 @@ export function makeLargeMediaHandler({getUser,verifyRequestOrigin,getStore,allo
   if(action==='init'){
    let b;try{b=JSON.parse((await bounded(req,2048)).toString('utf8'))}catch{return json({error:'Invalid body'},400)}
    if(b?.approved!==true||b.mime!=='video/mp4'||!Number.isSafeInteger(b.bytes)||b.bytes<=CHUNK||b.bytes>LARGE_MAX)return json({error:'Onaylı 4-18 MiB MP4 gerekli'},400);
-   const day=new Date(now()).toISOString().slice(0,10);let claimed=false;for(let n=0;n<8;n++){const r=await store.setJSON('quota/'+owner+'/'+day+'/'+n,{at:now()},{onlyIfNew:true});if(r?.modified===true){claimed=true;break}}
+   try{await purgeExpiredLarge(store,now(),20)}catch{/* upload remains safe; expired URLs are inaccessible */}
+   const day=new Date(now()).toISOString().slice(0,10);let claimed=false;for(let n=0;n<8;n++){const r=await store.setJSON('quota/'+owner+'/'+day+'/'+n,{at:now()},{onlyIfNew:true,metadata:{expiresAt:now()+48*60*60*1000}});if(r?.modified===true){claimed=true;break}}
    if(!claimed)return json({error:'Mevcut ücretsiz altyapı için günlük büyük video yükleme sınırı doldu'},429);
    const newId=randomUUID()+'.mp4',t=randomBytes(32).toString('base64url'),created=now(),m={id:newId,owner,bytes:b.bytes,parts:Math.ceil(b.bytes/CHUNK),tokenHash:hash(t),createdAt:created,uploadUntil:created+UPLOAD_TTL,expiresAt:created+TTL};
-   const r=await store.setJSON(manifestKey(newId),m,{onlyIfNew:true});if(r?.modified!==true)return json({error:'Yükleme kaydı doğrulanamadı'},503);
+   const r=await store.setJSON(manifestKey(newId),m,{onlyIfNew:true,metadata:{expiresAt:m.expiresAt}});if(r?.modified!==true)return json({error:'Yükleme kaydı doğrulanamadı'},503);
    return json({id:newId,secret:t,chunkBytes:CHUNK,parts:m.parts,expiresAt:m.expiresAt},201);
   }
   if(!idOk(id))return json({error:'Invalid media ID'},400);
