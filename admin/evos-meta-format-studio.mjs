@@ -1,3 +1,4 @@
+import {adaptFormatPhoto} from './evos-meta-media-fit.mjs';
 const ROOT=document.getElementById('evosMetaStudio');
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
 let epoch=0, active=false, urls=[];
@@ -20,7 +21,7 @@ async function init(){
  const form=el('div',null,'evos-meta-form'),channel=control(form,'Platform'),fmt=control(form,'Yayın biçimi');
  option(channel,'instagram','Instagram');option(channel,'facebook','Facebook');
  const caption=control(form,'Gönderi metni (Hikâyede boş bırakın)','textarea');caption.maxLength=5000;
- const files=control(form,'JPEG veya MP4 dosyaları (dosya başına en fazla 4 MiB)','input','file');files.multiple=true;files.accept='image/jpeg,video/mp4';
+ const files=control(form,'JPG/PNG/WEBP veya MP4 (uyarlama sonrası 4 MiB)','input','file');files.multiple=true;files.accept='image/jpeg,image/png,image/webp,video/mp4';
  const label=el('label','Bu video yapay zekâ ile oluşturuldu/düzenlendi.'),ai=el('input');ai.type='checkbox';label.prepend(ai);form.append(label);
  const disclosure=el('label','Facebook Reels herkese açık olarak paylaşılacaktır; paylaşım koşullarını ve hedef kitleyi kabul ediyorum.'),sharing=el('input');sharing.type='checkbox';disclosure.prepend(sharing);form.append(disclosure);
  const note=el('div',null,'publisher-advanced-note');const previews=el('div',null,'evos-meta-preview-grid'),actions=el('div');form.append(note,previews,actions);ROOT.append(form);
@@ -31,13 +32,13 @@ async function init(){
  function fs(){return cfg.formats[channel.value]||[]}
  function update(){fmt.replaceChildren();for(const x of fs())option(fmt,x.key,x.label);changed()}
  function changed(){invalid();const f=fs().find(x=>x.key===fmt.value);note.textContent=(f?'Medya: '+f.min+'–'+f.max+' adet. ':'')+(cfg.ready[channel.value]?'Hesap bağlantısı hazır sinyali. ':'Hesap bağlantısı eksik. ')+(cfg.enabled?'Onay sonrası gönderilebilir.':'Canlı format gönderimi henüz kapalı.');disclosure.hidden=!(channel.value==='facebook'&&fmt.value==='reel')}
- const preview=button(actions,'Dosyaları önizle',()=>{
+ const preview=button(actions,'Dosyaları önizle',async()=>{
   invalid();const f=fs().find(x=>x.key===fmt.value),selected=[...files.files];if(!f||selected.length<f.min||selected.length>f.max){note.textContent='Seçilen medya adedi yanlış.';return}
   if(fmt.value==='story'&&caption.value.trim()){note.textContent='Hikâye yazısı görsel/video içine hazırlanmalı.';return}
   if(channel.value==='facebook'&&fmt.value==='reel'&&!sharing.checked){note.textContent='Facebook Reels paylaşım onayı gerekli.';return}
-  for(const m of selected){const kind=m.type==='image/jpeg'?'image':m.type==='video/mp4'?'video':'';if(!f.media.includes(kind)||m.size>4*1024*1024||m.size<1){note.textContent='JPEG/MP4 türü veya 4 MiB boyut sınırı uygun değil.';return}}
-  prepared={channel:channel.value,format:fmt.value,caption:caption.value.trim(),media:selected,sharingDisclosureAccepted:sharing.checked,aiDisclosure:ai.checked};
-  for(const [i,m] of selected.entries()){const card=el('div',null,'card'),u=URL.createObjectURL(m);urls.push(u);const media=el(m.type==='image/jpeg'?'img':'video');media.src=u;media.style.maxWidth='100%';media.style.maxHeight='220px';if(m.type==='video/mp4'){media.controls=true;media.muted=true;media.preload='metadata'}else media.alt='Önizleme '+(i+1);card.append(el('b',String(i+1)+'. '+m.name),media,el('small',(m.size/1024/1024).toFixed(2)+' MiB'));previews.append(card)}
+  const ready=[];lock(true);preview.disabled=true;try{for(const m of selected){const kind=['image/jpeg','image/png','image/webp'].includes(m.type)?'image':m.type==='video/mp4'?'video':'';if(!f.media.includes(kind)||m.size<1||kind==='video'&&m.size>4*1024*1024)throw Error('Medya türü veya video için 4 MiB sınırı uygun değil.');ready.push(kind==='image'?await adaptFormatPhoto(m,channel.value,fmt.value):m)}}catch(e){showError(note,e);return}finally{lock(false);preview.disabled=false}
+  prepared={channel:channel.value,format:fmt.value,caption:caption.value.trim(),media:ready,sharingDisclosureAccepted:sharing.checked,aiDisclosure:ai.checked};
+  for(const [i,m] of ready.entries()){const card=el('div',null,'card'),u=URL.createObjectURL(m);urls.push(u);const media=el(m.type==='image/jpeg'?'img':'video');media.src=u;media.style.maxWidth='100%';media.style.maxHeight='220px';if(m.type==='video/mp4'){media.controls=true;media.muted=true;media.preload='metadata'}else media.alt='Önizleme '+(i+1);card.append(el('b',String(i+1)+'. '+m.name),media,el('small',(m.size/1024/1024).toFixed(2)+' MiB'));previews.append(card)}
   note.textContent='Önizleme hazır. Son onaydan önce hiçbir dosya gönderilmedi.';
   approved.disabled=!cfg.enabled||!cfg.ready[prepared.channel];
  });
