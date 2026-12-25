@@ -1,6 +1,7 @@
 import {buildCalendarSignal} from './evos-calendar-signal.mjs';
 import {sections,renderWorkspace} from './evos-management-workspace.mjs';
 import {composerDirty,clearComposer} from './evos-publication-composer.mjs';
+import {contentDraftDirty,clearContentDrafts} from './evos-content-draft-editor.mjs';
 const $=id=>document.getElementById(id),status=$('status'),work=$('work');
 const origin='https://xn--eliveterinerklinii-8ub94i.com';
 const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status',history:'/.netlify/functions/publisher',content:'/.netlify/functions/evos-content-summary',backups:'/.netlify/functions/admin-backups?summary=1',publication:'/.netlify/functions/evos-desktop-publisher'};
@@ -74,11 +75,11 @@ async function refresh(){
  if(p.mode!=='read-only-configuration'||p.externalSent!==false||!p.channels)throw Error('Invalid');
  work.replaceChildren();const c=card('Bağlı dijital kanallar');for(const k of channelKeys){const a=p.channels[k];const r=node('div',null,'row');r.append(node('b',a?.label||k),node('span',a?.ready===true?'Bağlantı hazır sinyali':a?.ready===false?'Bağlantı eksik':'Doğrulanamadı','badge'));c.append(r)}c.append(node('p','Bu durumlar hesap yapılandırmasına aittir; gerçek yayın teslimatı doğrulanmış değildir.'));message('Kanal durumu okundu.')
  }else{
- if(current==='publications'&&composerDirty()&&work.children.length)return;
+ if(work.children.length&&(current==='publications'&&composerDirty()||contentDraftDirty(current)))return;
  const content=await renderWorkspace(current,{read,readPublic,appointments:x.appointments});if(g!==generation||!identity()?.currentUser())return;work.replaceChildren(content);message(sections[current]+' · güvenli kaynak okuması; yazma kapalı.');
  }
  }catch{if(g===generation){work.replaceChildren();if(!calendarVerified)unavailable();message(calendarVerified?'Seçili bölüm doğrulanamadı; randevu bağlantısı korunuyor.':'Kaynak doğrulanamadı veya giriş gerekli. Sıfır talep varsayılmadı.')}}finally{busy=false;if(g!==generation&&identity()?.currentUser())queueMicrotask(refresh)}
 }
-function authChanged(){editing=false;generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();if(!logged)clearComposer();$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
+function authChanged(){editing=false;generation++;clearInterval(timer);work.replaceChildren();unavailable();const logged=!!identity()?.currentUser();if(!logged){clearComposer();clearContentDrafts()}$('login').hidden=logged;$('logout').hidden=!logged;message(logged?'Bağlantı denetleniyor...':'Giriş gerekli. Kayıt gösterilmiyor.');if(logged){refresh();timer=setInterval(refresh,60000)}}
 window.addEventListener('load',()=>{const id=identity();if(!id){message('Kimlik aracı yüklenemedi.');return}id.on('init',authChanged);id.on('login',()=>{id.close();authChanged()});id.on('logout',authChanged);id.init();authChanged()});
 $('login').addEventListener('click',()=>{try{identity().open('login')}catch{message('Giriş aracı yüklenemedi.')}});$('logout').addEventListener('click',()=>identity()?.logout());$('refresh').addEventListener('click',refresh);for(const k of Object.keys(sections)){const b=$(k);if(!b)continue;b.addEventListener('click',()=>{selected=k;editing=false;generation++;work.replaceChildren();for(const item of Object.keys(sections))$(item)?.setAttribute?.('aria-pressed',String(item===k));refresh()})} $('appointments')?.setAttribute?.('aria-pressed','true');
