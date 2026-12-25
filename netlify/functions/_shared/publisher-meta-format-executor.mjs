@@ -20,7 +20,7 @@ export function makeMetaFormatExecutor({channel,accountId,graph,upload}){
   if(channel==='instagram'){if(r.status_code==='FINISHED')return good();if(['ERROR','EXPIRED'].includes(r.status_code))return{state:'failed'};return{state:'processing'}}
   const st=r.status||{},upload=st.uploading_phase?.status,processing=st.processing_phase?.status;
   if(st.video_status==='error'||upload==='error'||processing==='error')return{state:'failed'};
-  if(upload==='complete'&&['complete','completed'].includes(processing)||st.video_status==='ready')return good();
+  if(['complete','completed'].includes(upload)||st.video_status==='ready')return good();
   return{state:'processing'};}
  case 'fb.photo.upload':{const r=await graph('POST',account+'/photos',{url:a.url,published:false});return good(r.id)}
  case 'fb.feed.multiphoto':{const r=await graph('POST',account+'/feed',{message:a.caption,attached_media:JSON.stringify(a.photos.map(k=>({media_fbid:getId(values,k)})))});return good(r.id)}
@@ -29,6 +29,7 @@ export function makeMetaFormatExecutor({channel,accountId,graph,upload}){
   const url=new URL(r.upload_url);if(url.origin!=='https://rupload.facebook.com'||url.username||url.password||!url.pathname.startsWith('/video-upload/'))throw Error('Unsafe upload destination');return good(r.video_id)}
  case 'fb.video.upload':{const r=await upload(getId(values,a.ref),a.url);if(r.success!==true)throw Error('Unverified upload');return good()}
  case 'fb.video.finish':{if(!['video_reels','video_stories'].includes(a.edge))throw Error('Invalid edge');const r=await graph('POST',account+'/'+a.edge,{upload_phase:'finish',video_id:getId(values,a.ref),...(a.edge==='video_reels'?{video_state:'PUBLISHED',description:a.caption}:{})});if(r.success!==true)throw Error('Unverified finish');return good(r.post_id||getId(values,a.ref))}
+ case 'fb.video.verify':{const r=await graph('GET',getId(values,a.ref),{fields:'status'}),st=r.status||{},p=st.publishing_phase||{};if(st.video_status==='error'||p.status==='error'||p.publish_status==='error')return{state:'failed'};if(p.publish_status==='published')return good(getId(values,a.result));return{state:'processing'}}
  case 'fb.feed':{const m=a.media;if(!m){const r=await graph('POST',account+'/feed',{message:a.caption});return good(r.id)}const r=m.kind==='image'?await graph('POST',account+'/photos',{url:m.url,caption:a.caption,published:true}):await graph('POST',account+'/videos',{file_url:m.url,description:a.caption});return good(r.post_id||r.id)}
  default:throw Error('Unsupported operation');
  }
