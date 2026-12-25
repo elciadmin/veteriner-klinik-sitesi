@@ -7,7 +7,7 @@ import {makeMetaFormatExecutor} from '../netlify/functions/_shared/publisher-met
 const policy={allowedMediaOrigins:['https://media.example.test']};
 const img=(n=1,vertical=false)=>({kind:'image',url:'https://media.example.test/'+n+'.jpg',mime:'image/jpeg',bytes:200000,width:1080,height:vertical?1920:1350});
 const vid=(duration=20)=>({kind:'video',url:'https://media.example.test/video.mp4',mime:'video/mp4',videoCodec:'h264',audioCodec:'aac',fps:30,bytes:5000000,width:1080,height:1920,durationSeconds:duration});
-const plan=(channel,format,media,caption='')=>buildMetaFormatPlan({channel,format,media,caption},policy);
+const plan=(channel,format,media,caption='')=>buildMetaFormatPlan({channel,format,media,caption,sharingDisclosureAccepted:true},policy);
 class Store{
  constructor(){this.data=new Map()}
  async get(key){return this.data.get(key)??null}
