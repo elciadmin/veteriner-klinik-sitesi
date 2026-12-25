@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {makeGrantService} from '../netlify/functions/_shared/local-dispatch-grant-core.mjs';
+const data=new Map(),store={get:async k=>data.get(k)||null,setJSON:async(k,v)=>{if(data.has(k))return{modified:false};data.set(k,structuredClone(v));return{modified:true}}};
+let now=Date.now(),stamp='clinic-channel',calls=0,done=false,starts=0;
+const transport={start:async()=>{starts++;return{session:'opaque-server-only'}},status:async()=>done?{state:'complete',id:'abcdefghijk'}:{state:'incomplete',offset:0},chunk:async()=>{calls++;done=true;return{state:'complete',id:'abcdefghijk'}}};
+const s=makeGrantService({store,clock:()=>now,accountStamp:async()=>stamp,transport}),bytes=new Uint8Array(12),hash=createHash('sha256').update(bytes).digest('hex'),spec={id:randomUUID(),mediaHash:hash,total:12,platform:'youtube',title:'test',description:'test',privacy:'private',scheduled:now+60000,parts:[hash],confirmed:true};
+await assert.rejects(s.authorize({...spec,confirmed:false},'owner'));const {cap}=await s.authorize(spec,'owner');await assert.rejects(s.begin(spec.id,cap));await assert.rejects(s.begin(spec.id,'0'.repeat(64)));now=spec.scheduled;
+stamp='other-account';await assert.rejects(s.begin(spec.id,cap));stamp='clinic-channel';await s.begin(spec.id,cap);await s.begin(spec.id,cap);await assert.rejects(s.part(spec.id,cap,0,new Uint8Array(11)));await assert.rejects(s.part(spec.id,cap,0,Uint8Array.from({length:12},()=>1)));const r=await s.part(spec.id,cap,0,bytes);assert.equal(r.id,'abcdefghijk');assert.equal((await s.part(spec.id,cap,0,bytes)).id,'abcdefghijk');assert.equal(starts,1);assert.equal(calls,1);
+assert.equal(await s.cancel(spec.id,'owner'),false);
+const cancelSpec={...spec,id:randomUUID(),scheduled:now+60000};const c=await s.authorize(cancelSpec,'owner');assert.equal(await s.cancel(c.id,'owner'),true);now=cancelSpec.scheduled;await assert.rejects(s.begin(c.id,c.cap));
+console.log(JSON.stringify({approval:true,earlyBlocked:true,wrongAccountBlocked:true,wrongBytesBlocked:true,cancelBlocked:true,oneSession:starts,oneMockPublish:calls,externalPosts:0}));
