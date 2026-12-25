@@ -12,8 +12,8 @@ export function makeDesktopPublisher({getUser,verifyRequestOrigin,enabled,dispat
   if(!roles.some(r=>['admin','editor','yayin'].includes(r))&&!allowedEmails.includes(String(user.email||'').toLowerCase()))return json({error:'Forbidden'},403);
   if(req.method==='GET')return json({writeEnabled:enabled===true});
   if(enabled!==true)return json({error:'Desktop publication disabled'},423);
-  try{verifyRequestOrigin(req)}catch{return json({error:'Unverified origin'},403)}
-  let body;try{const raw=await req.text();if(raw.length>100000)return json({error:'Payload too large'},413);body=JSON.parse(raw)}catch{return json({error:'Invalid body'},400)}
+  try{await verifyRequestOrigin(req)}catch{return json({error:'Unverified origin'},403)}
+  let body;try{const reader=req.body?.getReader();if(!reader)throw Error('No body');const parts=[];let count=0;while(true){const x=await reader.read();if(x.done)break;count+=x.value.byteLength;if(count>100000){await reader.cancel();return json({error:'Payload too large'},413)}parts.push(Buffer.from(x.value))}body=JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{return json({error:'Invalid body'},400)}
   if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).some(k=>!permitted.has(k))||body.confirmedByUser!==true||
      !Array.isArray(body.channels)||!body.channels.length||body.channels.length>5||new Set(body.channels).size!==body.channels.length||body.channels.some(x=>!publicChannels.has(x))||
      typeof body.title!=='string'||!body.title.trim()||typeof body.text!=='string'||!body.text.trim()||typeof body.publicationId!=='string'||!/^[0-9a-zA-Z-]{10,100}$/.test(body.publicationId))return json({error:'Explicit publication confirmation and valid payload required'},400);
