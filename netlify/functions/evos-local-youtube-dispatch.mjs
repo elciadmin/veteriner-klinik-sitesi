@@ -39,18 +39,34 @@ export default async function handler(request){
    const url=new URL(request.url);const action=url.searchParams.get('action');
    if(url.origin!==ORIGIN)return json({error:'Unavailable'},403);
    if(!['readiness','authorize','cancel','begin','status','part'].includes(action))return json({error:'Unknown action'},404);
+   const enabled=false; // deliberate release gate; owner and end-to-end verification required
    const browserAction=['readiness','authorize','cancel'].includes(action);
    if(browserAction){
      const user=await getUser();if(!allowedOwner(user))return json({error:'Owner session required'},401);
      if(action!=='readiness'){if(request.method!=='POST')return json({error:'Method'},405);try{verifyRequestOrigin(request)}catch{return json({error:'Origin'},403)}}
      if(action==='readiness'){
        if(request.method!=='GET')return json({error:'Method'},405);
-       try{await createProvider().accountStamp();return json({ready:true,channel:CHANNEL,enabled:false})}catch{return json({ready:false,enabled:false})}
+       try{await createProvider().accountStamp();return json({ready:true,channel:CHANNEL,enabled})}catch{return json({ready:false,enabled})}
      }
    }
-   // Live routes intentionally remain blocked until desktop grant storage,
-   // actual provider identity, owner authorization, and end-to-end test pass.
-   return json({error:'Local dispatch is not enabled',enabled:false},423);
+   if(!enabled)return json({error:'Local dispatch is not enabled',enabled:false},423);
+   if(request.method!=='POST')return json({error:'Method'},405);
+   const provider=createProvider();
+   const service=makeGrantService({store:await postgresPublisherJournal('production-v3'),accountStamp:provider.accountStamp,transport:makeYouTubeTransport({getToken:provider.token})});
+   if(action==='authorize'||action==='cancel'){
+     const user=await getUser();if(!allowedOwner(user))return json({error:'Owner session required'},401);
+     const body=JSON.parse((await bounded(request,32768)).toString('utf8'));
+     const owner=String(user.id||user.email||'');
+     const value=action==='authorize'?await service.authorize(body,owner):{cancelled:await service.cancel(body.id,owner)};
+     return json(value);
+   }
+   const id=url.searchParams.get('id'),cap=request.headers.get('x-elci-job-capability');
+   if(action==='begin')return json(await service.begin(id,cap));
+   if(action==='status')return json(await service.status(id,cap));
+   const index=Number(url.searchParams.get('index'));
+   if(!/^\d+$/.test(url.searchParams.get('index')||''))return json({error:'Invalid part'},400);
+   const bytes=await bounded(request,CHUNK);
+   return json(await service.part(id,cap,index,bytes));
  }catch{return json({error:'Local dispatch request failed'},503)}
 }
 export const config={path:'/.netlify/functions/evos-local-youtube-dispatch',rateLimit:{windowLimit:120,windowSize:60,aggregateBy:['ip','domain']}};
