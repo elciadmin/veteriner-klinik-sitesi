@@ -9,11 +9,11 @@ async function once(store,key,value){
  if(r?.modified===false)return false;
  if(r?.modified!==true)throw Error('Unverified durable claim');
  const x=await get(store,key);
- if(JSON.stringify(x)!==JSON.stringify(value))throw Error('Unverified durable read');
+ if(!x||Object.keys(x).length!==Object.keys(value).length||Object.entries(value).some(([k,v])=>x[k]!==v))throw Error('Unverified durable read');
  return true;
 }
 export async function advanceMetaPlan({store,publicationId,accountStamp,readAccountStamp,plan,confirmedByUser,execute}){
- if(confirmedByUser!==true||!uuid.test(publicationId)||typeof accountStamp!=='string'||!accountStamp||!plan||plan.version!==1||!Array.isArray(plan.steps)||plan.steps.length>30||!plan.steps.length||plan.steps.some(s=>!keyOk.test(s.key)||!['read','mutation'].includes(s.kind))||new Set(plan.steps.map(s=>s.key)).size!==plan.steps.length||plan.steps.at(-1).key!=='publish')throw Error('Explicit approval and valid plan required');
+ if(confirmedByUser!==true||!uuid.test(publicationId)||typeof accountStamp!=='string'||!accountStamp||!plan||plan.version!==1||!Array.isArray(plan.steps)||plan.steps.length>30||!plan.steps.length||plan.steps.some(s=>!keyOk.test(s.key)||!['read','mutation'].includes(s.kind))||new Set(plan.steps.map(s=>s.key)).size!==plan.steps.length||!['publish','verify'].includes(plan.steps.at(-1).key)||!plan.steps.some(s=>s.key==='publish'&&s.kind==='mutation'))throw Error('Explicit approval and valid plan required');
  const prefix='meta-format-v1/'+publicationId+'/';
  const hash=createHash('sha256').update(JSON.stringify(plan)).digest('hex'),manifest={hash,accountStamp};
  const hold=reason=>({state:'needs_review',reason});
