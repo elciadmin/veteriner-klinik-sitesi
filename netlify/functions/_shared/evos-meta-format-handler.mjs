@@ -7,6 +7,9 @@ const SITE='https://xn--eliveterinerklinii-8ub94i.com';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const json=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'no-store, private','X-Content-Type-Options':'nosniff'}});
 const actorOf=u=>String(u.id||u.email||'');
+const ownerPrefix=a=>'owner/'+createHash('sha256').update(a).digest('hex')+'/';
+const payloadHash=b=>createHash('sha256').update(JSON.stringify(b)).digest('hex');
+const jobSummary=x=>({publicationId:x.publicationId,channel:x.payload.channel,format:x.payload.format,createdAt:x.createdAt,state:x.lastResult?.state||'prepared',resultId:x.lastResult?.id||null});
 const keys=new Set(['publicationId','channel','format','caption','assets','confirmedByUser','sharingDisclosureAccepted','aiDisclosure']);
 const versionOk=x=>/^v\d{2}\.\d+$/.test(x);
 export function makeMetaTransport({version,pageToken,fetcher=fetch}){
@@ -32,16 +35,20 @@ export function makeMetaFormatHandler({getUser,verifyRequestOrigin,loadMeta,getM
   let user;try{user=await getUser()}catch{return json({error:'Unauthorized'},401)}
   if(!user)return json({error:'Unauthorized'},401);
   if(!(Array.isArray(user.roles)&&user.roles.some(r=>['admin','editor','yayin'].includes(r)))&&!allowedEmails.includes(String(user.email||'').toLowerCase()))return json({error:'Forbidden'},403);
-  if(req.method==='GET'){const ready={};for(const ch of ['instagram','facebook']){try{await account(ch);ready[ch]=true}catch{ready[ch]=false}}return json({enabled,ready,formats:Object.fromEntries(Object.entries(META_FORMATS).map(([ch,fs])=>[ch,Object.entries(fs).map(([key,v])=>({key,label:v.label,min:v.min,max:v.max,media:v.media}))]))})}
+  const actor=actorOf(user);if(!actor)return json({error:'Invalid identity'},403);
+  if(req.method==='GET'){const ready={};for(const ch of ['instagram','facebook']){try{await account(ch);ready[ch]=true}catch{ready[ch]=false}}let history=[],historyComplete=true;try{const store=getJobStore(),prefix=ownerPrefix(actor);let keys=[];for await(const page of store.list({prefix,paginate:true})){for(const item of page.blobs){if(keys.length>=200){historyComplete=false;break}keys.push(item.key)}if(!historyComplete)break}for(const key of keys){const x=await store.get(key,{type:'json',consistency:'strong'});if(x?.actor===actor)history.push(jobSummary(x))};history.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));history=history.slice(0,30)}catch{historyComplete=false}return json({enabled,ready,history,historyComplete,formats:Object.fromEntries(Object.entries(META_FORMATS).map(([ch,fs])=>[ch,Object.entries(fs).map(([key,v])=>({key,label:v.label,min:v.min,max:v.max,media:v.media}))]))})}
   if(!enabled)return json({error:'Formatlı yayın bağlantısı henüz kapalı'},423);
   try{await verifyRequestOrigin(req)}catch{return json({error:'Unverified origin'},403)}
   let b;try{const reader=req.body?.getReader(),parts=[];let n=0;if(!reader)throw Error();while(true){const x=await reader.read();if(x.done)break;n+=x.value.byteLength;if(n>32000){await reader.cancel();return json({error:'Payload too large'},413)}parts.push(Buffer.from(x.value))}b=JSON.parse(Buffer.concat(parts).toString('utf8'))}catch{return json({error:'Invalid body'},400)}
+  const store=getJobStore();if(b?.resume===true&&Object.keys(b).sort().join(',')==='publicationId,resume'&&uuid.test(b.publicationId)){const old=await store.get(ownerPrefix(actor)+b.publicationId,{type:'json',consistency:'strong'});if(!old||old.actor!==actor||old.payload?.confirmedByUser!==true)return json({error:'Onaylı yayın kaydı bulunamadı'},404);if(old.lastResult?.state==='published')return json(old.lastResult);if(old.lastResult?.state==='needs_review'||old.lastResult?.state==='failed')return json(old.lastResult);b=old.payload}
   if(!b||Array.isArray(b)||Object.keys(b).some(k=>!keys.has(k))||b.confirmedByUser!==true||!uuid.test(b.publicationId)||!['instagram','facebook'].includes(b.channel)||!Array.isArray(b.assets)||b.assets.length>10||typeof b.caption!=='string'||b.assets.some(x=>!x||Object.keys(x).sort().join(',')!=='id,secret'))return json({error:'Onaylı format ve medya gerekli'},400);
-  const actor=actorOf(user);if(!actor)return json({error:'Invalid identity'},403);
   let media,plan,acc;try{const store=getMediaStore();media=await Promise.all(b.assets.map(x=>readApprovedAsset({store,id:x.id,secret:x.secret,actor})));plan=buildMetaFormatPlan({channel:b.channel,format:b.format,caption:b.caption,media,sharingDisclosureAccepted:b.sharingDisclosureAccepted,aiDisclosure:b.aiDisclosure},{allowedMediaOrigins:[SITE]});acc=await account(b.channel)}catch(e){return json({error:String(e.message||'Format doğrulanamadı').slice(0,180)},400)}
   try{
    const execute=makeMetaFormatExecutor({channel:b.channel,accountId:acc.id,...makeMetaTransport({version,pageToken:acc.token,fetcher})});
-   const result=await advanceMetaPlan({store:getJobStore(),publicationId:b.publicationId,accountStamp:acc.stamp,readAccountStamp:async()=>{try{return(await account(b.channel)).stamp}catch{return 'unavailable'}},plan,confirmedByUser:true,execute});
+   const key=ownerPrefix(actor)+b.publicationId,hash=payloadHash(b),job={actor,publicationId:b.publicationId,hash,payload:b,createdAt:new Date().toISOString(),lastResult:null};
+   const created=await store.setJSON(key,job,{onlyIfNew:true});if(created?.modified!==true){const old=await store.get(key,{type:'json',consistency:'strong'});if(!old||old.actor!==actor||old.hash!==hash)return json({error:'Yayın kaydı çakıştı'},409);if(['published','needs_review','failed'].includes(old.lastResult?.state))return json(old.lastResult)}
+   const result=await advanceMetaPlan({store,publicationId:b.publicationId,accountStamp:acc.stamp,readAccountStamp:async()=>{try{return(await account(b.channel)).stamp}catch{return 'unavailable'}},plan,confirmedByUser:true,execute});
+   const saved=await store.getWithMetadata(key,{type:'json',consistency:'strong'});if(saved?.data?.actor===actor&&saved.etag&&!['published','needs_review','failed'].includes(saved.data.lastResult?.state))await store.setJSON(key,{...saved.data,lastResult:result},{onlyIfMatch:saved.etag});
    return json(result);
   }catch{return json({state:'needs_review',reason:'unverified'},503)}
  }
