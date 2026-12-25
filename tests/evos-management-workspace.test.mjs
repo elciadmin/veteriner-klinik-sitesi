@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {makeContentSummaryHandler,summarizeContent} from '../netlify/functions/_shared/evos-content-summary-core.mjs';
+import {sections,renderWorkspace} from '../admin/evos-management-workspace.mjs';
+const origin='https://xn--eliveterinerklinii-8ub94i.com';
+const request=(type='blog',method='GET',base=origin)=>new Request(base+'/.netlify/functions/evos-content-summary?type='+type,{method});
+const sample={items:[{data:{title:'<img onerror=bad>',body:'NOT EXPOSED'},publish_at:'2027-01-26T07:00:00Z',published:true,slug:'a',token:'SECRET'}]};
+test('summary returns only title, date and status; no body or token',()=>{assert.deepEqual(summarizeContent(sample,'blog'),[{title:'<img onerror=bad>',date:'2027-01-26T07:00:00Z',status:'published'}]);assert.throws(()=>summarizeContent({items:[],hasMore:true},'blog'));assert.throws(()=>summarizeContent(sample,'x'));});
+test('only official authenticated editor GET calls fixed runtime endpoint',async()=>{let count=0;const deps={getUser:async()=>({roles:['editor']}),getToken:()=> 'fake-only',fetcher:async(url,opt)=>{count++;assert.match(url,/\/admin\/content\?type=blog$/);assert.equal(opt.method,'GET');assert.equal(opt.redirect,'error');return Response.json(sample)}};
+ const ok=makeContentSummaryHandler(deps);assert.equal((await ok(request('blog','POST'))).status,405);assert.equal((await ok(request('x'))).status,400);assert.equal((await ok(request('blog','GET','https://preview.example'))).status,423);
+ const none=makeContentSummaryHandler({...deps,getUser:async()=>null});assert.equal((await none(request())).status,401);
+ const bad=makeContentSummaryHandler({...deps,getUser:async()=>({roles:['patient']})});assert.equal((await bad(request())).status,403);assert.equal(count,0);
+ const resp=await ok(request());assert.equal(resp.status,200);assert.equal((await resp.json()).externalSent,false);assert.equal(count,1);
+});
+class N {constructor(tag){this.tagName=tag;this.children=[];this.textContent=''}append(...xs){this.children.push(...xs)}}
+const flatten=x=>[x.textContent,...x.children.flatMap(flatten)].join('\n');
+test('workspace provides 19 distinct sections and safe text-only real content summaries',async()=>{
+ globalThis.document={createElement:tag=>new N(tag)};
+ assert.equal(Object.keys(sections).length,19);
+ const read=async(name,opt)=>{assert.equal(name,'content');assert.equal(opt.query,'blog');return {type:'blog',source:'runtime-cms',complete:true,externalSent:false,items:summarizeContent(sample,'blog')}};
+ const result=await renderWorkspace('blog',{read});assert.match(flatten(result),/<img onerror=bad>/);assert.doesNotMatch(flatten(result),/NOT EXPOSED|SECRET/);
+ const overview=await renderWorkspace('overview',{appointments:[{status:'new'},{status:'new'}]});assert.match(flatten(overview),/Bekleyen randevu talepleri[\s\S]*2/);
+ const f=await renderWorkspace('finance',{});assert.match(flatten(f),/henüz taşınmış değildir/);
+});
+test('source failures are not mislabeled as zero',async()=>{globalThis.document={createElement:tag=>new N(tag)};await assert.rejects(renderWorkspace('blog',{read:async()=>({type:'blog',complete:false,items:[]})}));const s=await renderWorkspace('settings',{read:async()=>{throw Error('offline')}});assert.match(flatten(s),/doğrulanamadı/)});
