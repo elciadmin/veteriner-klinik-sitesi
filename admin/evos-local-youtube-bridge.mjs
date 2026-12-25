@@ -13,3 +13,17 @@ window.addEventListener('elci-local-youtube-authorize',async e=>{
   reply({ok:true,cap:result.cap});
  }catch{reply({ok:false,error:'Güvenli yayın bağlantısı henüz hazır değil.'})}
 });
+
+function mountReadiness(){
+ if(document.documentElement.dataset.evosEditors!=='true'||document.getElementById('evosLocalYoutubeCheck'))return;
+ const root=document.getElementById('connections');if(!root)return;
+ const block=document.createElement('div'),button=document.createElement('button'),status=document.createElement('p');
+ button.id='evosLocalYoutubeCheck';button.type='button';button.textContent='Yerel YouTube kanal kimliğini doğrula';status.role='status';
+ button.addEventListener('click',async()=>{
+    button.disabled=true;
+    try{const user=window.netlifyIdentity?.currentUser();if(!user)throw Error('No session');const jwt=await user.jwt();const r=await fetch(ROOT+'?action=readiness',{headers:{Authorization:'Bearer '+jwt},cache:'no-store',credentials:'same-origin'});const v=await r.json();status.textContent=r.ok&&v.ready===true?'Elçi Veteriner YouTube kanal kimliği doğrulandı. Otomatik gönderim açılmadı.':'Elçi Veteriner YouTube kanal kimliği doğrulanamadı.'}catch{status.textContent='Kanal kontrolü tamamlanamadı.'}finally{button.disabled=false}
+ });
+ block.append(button,status);root.parentElement.append(block);
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mountReadiness);else mountReadiness();
+window.addEventListener('load',mountReadiness);
