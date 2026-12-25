@@ -23,3 +23,23 @@ test('workspace provides 19 distinct sections and safe text-only real content su
  const f=await renderWorkspace('finance',{});assert.match(flatten(f),/henüz taşınmış değildir/);
 });
 test('source failures are not mislabeled as zero',async()=>{globalThis.document={createElement:tag=>new N(tag)};await assert.rejects(renderWorkspace('blog',{read:async()=>({type:'blog',complete:false,items:[]})}));const s=await renderWorkspace('settings',{read:async()=>{throw Error('offline')}});assert.match(flatten(s),/doğrulanamadı/)});
+
+import {makeDesktopPublisher} from '../netlify/functions/_shared/evos-desktop-publisher-core.mjs';
+import {buildPublishPayload} from '../admin/evos-publication-composer.mjs';
+test('desktop publication fails closed and only agreed explicit payload reaches synthetic publisher',async()=>{
+ let dispatches=0;const deps={getUser:async()=>({roles:['admin']}),verifyRequestOrigin:()=>true,enabled:false,dispatch:async req=>{dispatches++;const b=await req.json();assert.equal(b.confirmedByUser,undefined);assert.deepEqual(b.channels,['facebook']);return Response.json({synthetic:true})}};
+ const url=origin+'/.netlify/functions/evos-desktop-publisher',payload={title:'Synthetic',text:'Test only',channels:['facebook'],publicationId:crypto.randomUUID(),confirmedByUser:true};
+ const post=(body)=>new Request(url,{method:'POST',body:JSON.stringify(body)});
+ assert.equal((await makeDesktopPublisher(deps)(post(payload))).status,423);
+ const on=makeDesktopPublisher({...deps,enabled:true});
+ assert.equal((await on(post({...payload,confirmedByUser:false}))).status,400);
+ assert.equal((await on(post({...payload,cancelScheduleId:'abc'}))).status,400);
+ assert.equal((await makeDesktopPublisher({...deps,enabled:true,verifyRequestOrigin:()=>{throw Error('CSRF')}})(post(payload))).status,403);
+ assert.equal(dispatches,0);
+ assert.equal((await on(post(payload))).status,200);
+ assert.equal(dispatches,1);
+});
+test('draft preview maps clinic clock to UTC and creates id without external action',()=>{
+ const p=buildPublishPayload({title:' Test ',text:' Synthetic ',channels:['youtube'],publishAt:'2099-01-01T20:30'});
+ assert.equal(p.publishAt,'2099-01-01T17:30:00.000Z');assert.equal(p.title,'Test');assert.match(p.publicationId,/^[0-9a-f-]{36}$/);assert.throws(()=>buildPublishPayload({title:'',text:'',channels:[]}));
+});
