@@ -29,7 +29,7 @@ export function validateMetaFormat(input,{allowedMediaOrigins=[]}={}){
  const r=META_FORMATS[input?.channel]?.[input?.format];
  if(!r)throw Error('Desteklenmeyen platform veya yayın türü');
  const caption=String(input.caption??'');if(Array.from(caption).length>(input.channel==='instagram'?2200:5000))throw Error('Metin uzunluğu geçersiz');
- if(input.channel==='instagram'&&input.format==='story'&&caption.trim())throw Error('Hikâye metni görsel/video içine hazırlanmalı; API açıklaması gönderilmez');
+ if(input.format==='story'&&caption.trim())throw Error('Hikâye metni görsel/video içine hazırlanmalı; API açıklaması gönderilmez');
  if(!Array.isArray(input.media)||input.media.length<r.min||input.media.length>r.max)throw Error('Medya adedi geçersiz');
  const seen=new Set();
  const media=input.media.map(m=>{
