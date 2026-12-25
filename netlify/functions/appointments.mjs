@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import { getUser, verifyRequestOrigin } from "@netlify/identity";
+import { updateLegacyAppointment } from "./_shared/legacy-appointment-update.mjs";
 
 const STORE_NAME = "elci-appointments-v1";
 const STATUSES = new Set(["new","callback","contacted","confirmed","arrived","completed","cancelled","archived"]);
@@ -42,28 +43,10 @@ export default async request => {
     let body;
     try { body = await request.json(); } catch { return json({ error:"Geçersiz veri" }, 400); }
     if (!validId(body.id)) return json({ error:"Geçersiz kayıt kimliği" }, 400);
-    const key = `appointment/${body.id}`;
-    const record = await store.get(key, { type:"json", consistency:"strong" });
-    if (!record) return json({ error:"Randevu bulunamadı" }, 404);
-
-    if (body.status != null) {
-      if (!STATUSES.has(body.status)) return json({ error:"Geçersiz durum" }, 400);
-      if (record.status !== body.status) {
-        const previous = record.status || "new";
-        record.status = body.status;
-        appendHistory(record, auth.user, "status", `${previous} → ${body.status}`);
-      }
-    }
-    if (body.internalNote != null) {
-      record.internalNote = clean(body.internalNote, 2000);
-      appendHistory(record, auth.user, "note", "Klinik içi not güncellendi");
-    }
-    if (body.confirmedDate != null) record.confirmedDate = clean(body.confirmedDate, 20);
-    if (body.confirmedTime != null) record.confirmedTime = clean(body.confirmedTime, 40);
-    record.updatedAt = new Date().toISOString();
-    record.updatedBy = auth.user.email || auth.user.id;
-    await store.setJSON(key, record, { metadata:{ createdAt:record.createdAt, status:record.status } });
-    return json({ appointment:record });
+    try {
+      const result = await updateLegacyAppointment({store,body,user:auth.user});
+      return result.status===200 ? json({appointment:result.appointment}) : json({error:result.error},result.status);
+    } catch { return json({error:"Randevu geçici olarak güncellenemedi. Yenileyin."},503); }
   }
 
   if (request.method === "DELETE") {
