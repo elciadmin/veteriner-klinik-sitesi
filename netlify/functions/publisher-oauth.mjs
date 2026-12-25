@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import {IDENTITY_SCOPES,verifyIdentityUpgrade} from "./_shared/publisher-google-identity.mjs";
 import { getUser, verifyRequestOrigin } from "@netlify/identity";
 import {
   consumeOAuthState,
@@ -34,12 +35,14 @@ function adminUrl(request,params={}){
 }
 function redirect(url){ return new Response(null,{status:302,headers:{Location:url,"Cache-Control":"no-store"}}); }
 
-async function googleStart(request,user){
+async function googleStart(request,user,identityOnly=false){
   const clientId=clean(process.env.GOOGLE_OAUTH_CLIENT_ID,500);
   const clientSecret=clean(process.env.GOOGLE_OAUTH_CLIENT_SECRET,500);
   if(!clientId||!clientSecret) return json({error:"Google OAuth uygulama bilgileri henüz yapılandırılmamış",code:"GOOGLE_APP_MISSING"},409);
   const state=randomBytes(24).toString("base64url");
-  await saveOAuthState(state,{provider:"google",actor:user.email||user.id||"yetkili",createdAt:Date.now()});
+  const existing=identityOnly?await loadOAuthSecret("google"):null;
+  if(identityOnly&&(!existing?.refreshToken||!existing?.connectedAt))return json({error:"Mevcut Google bağlantısı yok."},409);
+  await saveOAuthState(state,{provider:"google",actor:user.email||user.id||"yetkili",createdAt:Date.now(),...(identityOnly?{purpose:"youtube-identity",existingConnectedAt:existing.connectedAt}:{})});
   const u=new URL("https://accounts.google.com/o/oauth2/v2/auth");
   u.searchParams.set("client_id",clientId);
   u.searchParams.set("redirect_uri",callbackUrl(request));
@@ -47,10 +50,11 @@ async function googleStart(request,user){
   u.searchParams.set("access_type","offline");
   u.searchParams.set("prompt","consent");
   u.searchParams.set("include_granted_scopes","true");
-  u.searchParams.set("scope",[
+  const requested=identityOnly?[...IDENTITY_SCOPES,...(String(existing.scope||"").split(/\s+/).includes("https://www.googleapis.com/auth/business.manage")?["https://www.googleapis.com/auth/business.manage"]:[])]:[
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/business.manage"
-  ].join(" "));
+  ];
+  u.searchParams.set("scope",requested.join(" "));
   u.searchParams.set("state",state);
   return json({url:u.toString()});
 }
@@ -170,6 +174,16 @@ async function callback(request){
     if(stateData.provider==="google"){
       const token=await googleToken(code,request);
       const existing=await loadOAuthSecret("google");
+      if(stateData.purpose==="youtube-identity"){
+        const verified=await verifyIdentityUpgrade({token,existing,expectedConnectedAt:stateData.existingConnectedAt});
+        const next={...existing,refreshToken:verified.refreshToken,scope:verified.scope,connectedAt:new Date().toISOString(),actor:stateData.actor,youtubeChannelId:verified.channelId,youtubeVerifiedAt:new Date().toISOString()};
+        // Do not disturb the existing Google Business location/permission.
+        // Recheck immediately before replacing the current encrypted grant.
+        const current=await loadOAuthSecret("google");
+        if(current?.connectedAt!==stateData.existingConnectedAt)throw Error("Mevcut bağlantı değişti; yeni izin kaydedilmedi.");
+        await saveOAuthSecret("google",next,{provider:"google"});
+        return redirect(adminUrl(request,{oauth:"ok",provider:"google",identity:"verified"}));
+      }
       const refreshToken=token.refresh_token||(existing&&existing.refreshToken)||"";
       if(!refreshToken) throw new Error("Google refresh token vermedi; bağlantıyı yeniden onaylamak gerekiyor");
       const gbp=await discoverGbp(token.access_token);
@@ -211,6 +225,8 @@ async function status(request){
       connected:Boolean(google?.refreshToken),
       connectedAt:google?.connectedAt||null,
       scopes:clean(google?.scope,5000),
+      youtubeChannelVerified:google?.youtubeChannelId==="UCj2kiAEEF2LyKko9P78RGPQ",
+      youtubeVerifiedAt:google?.youtubeVerifiedAt||null,
       gbpReady:Boolean(google?.gbp?.ready&&google?.gbp?.selected),
       gbp:google?.gbp?.selected?{
         title:google.gbp.selected.title,
@@ -246,6 +262,7 @@ async function status(request){
         "https://www.googleapis.com/auth/youtube.upload",
         "https://www.googleapis.com/auth/business.manage"
       ],
+      googleIdentityScopes:IDENTITY_SCOPES,
       metaLoginConfigIdConfigured:Boolean(process.env.META_LOGIN_CONFIG_ID),
       metaPermissions:[
         "pages_show_list",
@@ -317,7 +334,10 @@ export default async request=>{
     try{verifyRequestOrigin(request)}catch{return json({error:"Geçersiz istek kaynağı"},403)}
     const body=await request.json().catch(()=>({}));
     if(action==="start"){
-      if(body.provider==="google") return googleStart(request,auth.user);
+      if(body.provider==="google"){
+        if(body.purpose==="youtube-identity"&&!auth.user.roles?.includes("admin")&&!allowedEmails().includes(String(auth.user.email||"").toLowerCase()))return json({error:"Yönetici onayı gerekli"},403);
+        return googleStart(request,auth.user,body.purpose==="youtube-identity");
+      }
       if(body.provider==="meta") return metaStart(request,auth.user);
       return json({error:"Geçersiz sağlayıcı"},400);
     }
