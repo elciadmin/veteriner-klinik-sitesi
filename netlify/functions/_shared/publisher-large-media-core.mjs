@@ -15,12 +15,12 @@ const manifestKey=id=>'upload/'+id;
 const assetKey=id=>'asset/'+id;
 const partKey=(id,n)=>'part/'+id+'/'+String(n);
 async function assetMeta(store,id,t,now){if(!idOk(id)||!tokenOk(t))return null;const x=await store.getMetadata(assetKey(id),{consistency:'strong'});const m=x?.metadata;if(!m||!sameSecret(m,t)||!Number.isFinite(m.expiresAt)||m.expiresAt<=now||m.mime!=='video/mp4'||!Number.isSafeInteger(m.bytes)||m.bytes>LARGE_MAX)return null;return m}
-export async function readLargeApprovedAsset({store,id,secret,actor,now=Date.now()}){const m=await assetMeta(store,id,secret,now);if(!m||m.owner!==actorHash(actor)||!m.media||m.media.kind!=='video'||m.media.bytes!==m.bytes)throw Error('Büyük medya yetkisi, süresi veya doğrulaması eksik');return {...m.media,url:urlFor(id,secret)}}
+export async function readLargeApprovedAsset({store,id,secret,actor,now=Date.now()}){const m=await assetMeta(store,id,secret,now);if(!m||m.owner!==actorHash(actor)||!m.media||m.media.kind!=='video'||m.media.bytes!==m.bytes)throw Error('Büyük medya yetkisi, süresi veya doğrulaması eksik');return {...m.media,url:urlFor(id,secret),expiresAt:m.expiresAt}}
 export function streamSlice(buffer,start=0,end=buffer.length){let pos=start;return new ReadableStream({pull(c){if(pos>=end){c.close();return}const next=Math.min(pos+256*1024,end);c.enqueue(buffer.subarray(pos,next));pos=next}})}
 export function makeLargeMediaHandler({getUser,verifyRequestOrigin,getStore,allowedEmails=[],enabled=false,now=()=>Date.now()}){
  return async req=>{
   const u=new URL(req.url);if(u.origin!==SITE)return json({error:'Official origin required'},423);
-  const store=getStore(),id=u.searchParams.get('id')||'',secret=u.searchParams.get('t')||'';
+  const store=getStore(),id=u.searchParams.get('id')||'',secret=req.method==='POST'?(req.headers.get('x-evos-media-token')||''):(u.searchParams.get('t')||'');
   if(['GET','HEAD'].includes(req.method)){
    if([...u.searchParams.keys()].length!==2)return new Response(null,{status:404});
    const m=await assetMeta(store,id,secret,now());if(!m)return new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
