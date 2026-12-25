@@ -1,0 +1,56 @@
+import {getUser,verifyRequestOrigin} from '@netlify/identity';
+import {loadOAuthSecret} from './_shared/publisher-oauth-store.mjs';
+import {postgresPublisherJournal} from './_shared/publisher-postgres-journal.mjs';
+import {scheduledAccountStamp} from './publisher.mjs';
+import {makeYouTubeTransport,CHUNK} from './_shared/youtube-resumable-local.mjs';
+import {makeGrantService} from './_shared/local-dispatch-grant-core.mjs';
+import {createHash} from 'node:crypto';
+
+const ORIGIN='https://xn--eliveterinerklinii-8ub94i.com';
+const CHANNEL='UCj2kiAEEF2LyKko9P78RGPQ';
+const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
+const allowedOwner=u=>u&&((u.roles||[]).includes('admin')||String(process.env.ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).includes(String(u.email||'').toLowerCase()));
+async function bounded(request,max){
+ const len=request.headers.get('content-length');
+ if(len!==null&&(!/^\d+$/.test(len)||Number(len)>max))throw Error('Payload limit');
+ if(!request.body)throw Error('Payload required');
+ const reader=request.body.getReader();let n=0,parts=[];
+ try{while(true){const r=await reader.read();if(r.done)break;n+=r.value.byteLength;if(n>max){await reader.cancel();throw Error('Payload limit')}parts.push(Buffer.from(r.value))}}finally{reader.releaseLock()}
+ return Buffer.concat(parts,n);
+}
+function createProvider(){
+ let tokenPromise;
+ const token=()=>tokenPromise??= (async()=>{
+   const g=await loadOAuthSecret('google');
+   if(!g?.refreshToken)throw Error('Google connection missing');
+   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',cache:'no-store',body:new URLSearchParams({client_id:process.env.GOOGLE_OAUTH_CLIENT_ID||'',client_secret:process.env.GOOGLE_OAUTH_CLIENT_SECRET||'',refresh_token:g.refreshToken,grant_type:'refresh_token'})});
+   const d=await r.json().catch(()=>({}));if(!r.ok||typeof d.access_token!=='string')throw Error('Google connection invalid');return d.access_token
+ })();
+ let stampPromise;
+ const accountStamp=()=>stampPromise??=(async()=>{
+   const t=await token();const r=await fetch('https://www.googleapis.com/youtube/v3/channels?part=id&mine=true',{headers:{Authorization:'Bearer '+t},redirect:'error',cache:'no-store'});
+   const d=await r.json().catch(()=>({}));if(!r.ok||!Array.isArray(d.items)||d.items.length!==1||d.items[0]?.id!==CHANNEL)throw Error('Exact clinic channel not verified');
+   return createHash('sha256').update(await scheduledAccountStamp(['youtube'])).update(CHANNEL).digest('hex');
+ })();
+ return {token,accountStamp};
+}
+export default async function handler(request){
+ try{
+   const url=new URL(request.url);const action=url.searchParams.get('action');
+   if(url.origin!==ORIGIN)return json({error:'Unavailable'},403);
+   if(!['readiness','authorize','cancel','begin','status','part'].includes(action))return json({error:'Unknown action'},404);
+   const browserAction=['readiness','authorize','cancel'].includes(action);
+   if(browserAction){
+     const user=await getUser();if(!allowedOwner(user))return json({error:'Owner session required'},401);
+     if(action!=='readiness'){if(request.method!=='POST')return json({error:'Method'},405);try{verifyRequestOrigin(request)}catch{return json({error:'Origin'},403)}}
+     if(action==='readiness'){
+       if(request.method!=='GET')return json({error:'Method'},405);
+       try{await createProvider().accountStamp();return json({ready:true,channel:CHANNEL,enabled:false})}catch{return json({ready:false,enabled:false})}
+     }
+   }
+   // Live routes intentionally remain blocked until desktop grant storage,
+   // actual provider identity, owner authorization, and end-to-end test pass.
+   return json({error:'Local dispatch is not enabled',enabled:false},423);
+ }catch{return json({error:'Local dispatch request failed'},503)}
+}
+export const config={path:'/.netlify/functions/evos-local-youtube-dispatch',rateLimit:{windowLimit:120,windowSize:60,aggregateBy:['ip','domain']}};
