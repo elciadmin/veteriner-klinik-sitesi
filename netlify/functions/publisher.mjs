@@ -1,3 +1,4 @@
+import {readLargeApprovedAsset} from './_shared/publisher-large-media-core.mjs';
 import { schedulingEnabled } from "./_shared/publisher-schedule-flags.mjs";
 import { SCHEDULED_CHANNELS } from "./_shared/publisher-scheduled-dispatch.mjs";
 import { uploadYouTubeVideo } from "./_shared/publisher-youtube.mjs";
@@ -48,6 +49,7 @@ const mediaKind = url => {
   // Respect that ID only for our own media endpoint, not for arbitrary URLs.
   try {
     const parsed = new URL(String(url));
+    if (parsed.origin === "https://xn--eliveterinerklinii-8ub94i.com" && parsed.pathname === "/.netlify/functions/evos-large-media") return /\.mp4$/i.test(parsed.searchParams.get("id") || "") ? "video" : "unknown";
     if (parsed.pathname === "/.netlify/functions/publisher-media") {
       const uploadedId = parsed.searchParams.get("id") || "";
       if (/^[0-9a-z._-]{8,180}$/i.test(uploadedId)) value = uploadedId.toLowerCase();
@@ -431,6 +433,14 @@ export default async request => {
   const requested = validChannels;
   if (!requested.length) return json({error:"En az bir yayın kanalı seçin"},400);
 
+  // Temporary large video URLs are owner-scoped and cannot silently enter long-lived web content or expired schedules.
+  try {for(const ch of requested){const local=effectiveChannelPayload(payload,ch);if(!local.mediaUrl)continue;let u;try{u=new URL(local.mediaUrl)}catch{continue}
+    if(u.origin==="https://xn--eliveterinerklinii-8ub94i.com"&&u.pathname==="/.netlify/functions/evos-large-media"){
+      if(ch==="website")return json({error:"Geçici video bağlantısı web sitesi içeriğine kaydedilemez; yayımlanmış YouTube bağlantısı kullanın."},400);
+      const asset=await readLargeApprovedAsset({store:getStore({name:"elci-evos-large-media-v1",consistency:"strong"}),id:u.searchParams.get("id")||"",secret:u.searchParams.get("t")||"",actor});
+      if(body.publishAt&&(!Number.isFinite(Date.parse(body.publishAt))||Date.parse(body.publishAt)>asset.expiresAt-3600000))return json({error:"Geçici video bağlantısı planlanan tarihe kadar geçerli değil; uzun süreli medya deposu gerekli."},400);
+    }
+  }}catch{return json({error:"Büyük video kaynağı, sahibi veya süresi doğrulanamadı."},400)}
   const validationErrors = validatePublisherPayload(payload,requested,mediaKind);
   if (validationErrors.length) return json({
     error:"Yayın koşulları karşılanmıyor: "+validationErrors[0].message,
