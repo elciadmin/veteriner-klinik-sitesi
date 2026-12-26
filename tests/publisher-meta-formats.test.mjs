@@ -67,3 +67,36 @@ test('ambiguous create/publish never automatically retries and explicit onay is 
  await assert.rejects(advanceMetaPlan({...cfg,confirmedByUser:false}));assert.equal(n,0);
  assert.equal((await advanceMetaPlan(cfg)).state,'needs_review');assert.equal((await advanceMetaPlan(cfg)).state,'needs_review');assert.equal(n,1);
 });
+
+
+test('exact Meta status uses authenticated journal: provider outage never re-sends',async()=>{
+ const {createHash}=await import('node:crypto');
+ const {makeArchiveMetaTestGrant}=await import('../netlify/functions/_shared/meta-archive-test-grant.mjs');
+ const {makeExactMetaPolicy,manifestDigest}=await import('../netlify/functions/_shared/meta-exact-test-policy.mjs');
+ const id=randomUUID(),cap='c'.repeat(64),scheduled=1000000,expires=scheduled+120000;
+ let now=scheduled,providerCalls=0;
+ const spec={id,platform:'instagram-photo',title:'test',caption:'test',visualMarker:'test',assets:[{sha256:'a'.repeat(64),mime:'image/jpeg',bytes:3}],scheduled,testOnly:true,visiblePublicApproved:true,confirmed:true,aiDisclosure:false};
+ const policy=makeExactMetaPolicy([{id,platform:spec.platform,scheduled,expires,digest:manifestDigest(spec)}],{clock:()=>now});
+ const journal=new Store(),key='meta-archive-test/'+id+'/';
+ journal.data.set(key+'approval',{spec,capHash:createHash('sha256').update(cap).digest('hex'),owner:'tester',account:'67890',stamp:'b'.repeat(64)});
+ const provider={readiness:async()=>{providerCalls++;throw Error('Provider down')}};
+ const grant=makeArchiveMetaTestGrant({journal,relay:{},provider,policy,clock:()=>now});
+ assert.equal((await grant.status(id,cap)).stage,'awaiting-assets');
+ journal.data.set(key+'asset-claim/0',{});assert.equal((await grant.status(id,cap)).stage,'asset-claim');
+ journal.data.set(key+'asset/0',{});assert.equal((await grant.status(id,cap)).stage,'assets-ready');
+ journal.data.set('meta-format-v1/'+id+'/manifest',{});assert.equal((await grant.status(id,cap)).stage,'dispatch-journal');
+ assert.equal(providerCalls,0);assert.equal(journal.data.size,4);
+ await assert.rejects(grant.status(id,'d'.repeat(64)));
+ await assert.rejects(grant.upload(id,cap,0,Buffer.from([1,2,3])));assert.equal(providerCalls,1);
+ now=expires;assert.equal((await grant.status(id,cap)).reviewRequired,true);
+ await assert.rejects(grant.advance(id,cap));assert.equal(providerCalls,1);assert.equal(journal.data.size,4);
+});
+test('Meta provider diagnostic never contains raw provider error payload',async()=>{
+ const {makeMetaReelTransport}=await import('../netlify/functions/_shared/meta-local-reel-transport.mjs');
+ const config={version:'v26.0',pageId:'12345',instagramId:'67890',appId:'54321',appSecret:'dummy-app-secret'};
+ const meta={userToken:'dummy-user-token',selectedPage:{id:'12345',instagramBusinessAccountId:'67890',pageAccessToken:'dummy-page-token'}};
+ for(const [code,status,expect] of [[4,400,'META_RATE_LIMIT'],[190,400,'META_TOKEN_REJECTED'],[10,403,'META_PERMISSION_DENIED'],[0,503,'META_UPSTREAM_5XX'],[0,429,'META_RATE_LIMIT']]){
+  const t=makeMetaReelTransport({loadMeta:async()=>meta,config,fetchImpl:async()=>Response.json({error:{code,message:'secret-mock-error'}},{status})});
+  await assert.rejects(t.readiness('instagram-reel'),e=>e.metaDiagnostic===expect&&!e.message.includes('secret-mock-error'));
+ }
+});

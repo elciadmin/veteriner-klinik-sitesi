@@ -15,7 +15,7 @@ export function makeMetaReelTransport({loadMeta,config,fetchImpl=fetch,clock=Dat
   if(method==='GET')for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
   else {body=new URLSearchParams(params)}
   const r=await fetchImpl(u.href,{method,headers,body,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
-  const data=await r.json().catch(()=>null);must(r.ok&&data&&!data.error,'Meta API denied or result unavailable');return data;
+  const data=await r.json().catch(()=>null);if(!r.ok||!data||data.error){const code=Number(data?.error?.code);const safe=[4,17,32,613].includes(code)||r.status===429?'META_RATE_LIMIT':code===190?'META_TOKEN_REJECTED':code===10||code===200?'META_PERMISSION_DENIED':r.status>=500?'META_UPSTREAM_5XX':'META_RESPONSE_REJECTED';const error=Error('Meta API denied or result unavailable');error.metaDiagnostic=safe;throw error}return data;
  }
  async function credentials(kind){
   must(kinds.has(kind));const m=await loadMeta(),p=m?.selectedPage;must(p?.id===config.pageId&&p?.instagramBusinessAccountId===config.instagramId&&typeof p.pageAccessToken==='string'&&p.pageAccessToken.length>=10&&typeof m.userToken==='string'&&m.userToken.length>=10,'Selected Meta account changed');
