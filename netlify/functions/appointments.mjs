@@ -1,5 +1,6 @@
 import { getStore } from "@netlify/blobs";
 import { getUser, verifyRequestOrigin } from "@netlify/identity";
+import { isTrashed } from './_shared/evos-appointment-trash-core.mjs';
 import { updateLegacyAppointment } from "./_shared/legacy-appointment-update.mjs";
 
 const STORE_NAME = "elci-appointments-v1";
@@ -34,7 +35,7 @@ export default async request => {
     const records = (await Promise.all(blobs.map(async ({ key }) => {
       try { return await store.get(key, { type:"json", consistency:"strong" }); }
       catch { return null; }
-    }))).filter(Boolean).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+    }))).filter(r=>r&&!isTrashed(r)).sort((a,b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     return json({ appointments:records });
   }
 
@@ -54,8 +55,7 @@ export default async request => {
     let body;
     try { body = await request.json(); } catch { return json({ error:"Geçersiz veri" }, 400); }
     if (!validId(body.id)) return json({ error:"Geçersiz kayıt kimliği" }, 400);
-    await store.delete(`appointment/${body.id}`);
-    return json({ deleted:true });
+    return json({error:'Kalıcı silme kapalı. Yetkili yönetim merkezinden güvenli çöp kutusuna taşıyın.'},410);
   }
 
   return json({ error:"Desteklenmeyen yöntem" }, 405);
