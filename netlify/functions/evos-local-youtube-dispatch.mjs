@@ -5,11 +5,13 @@ import {scheduledAccountStamp} from './publisher.mjs';
 import {makeYouTubeTransport,CHUNK} from './_shared/youtube-resumable-local.mjs';
 import {makeGrantService} from './_shared/local-dispatch-grant-core.mjs';
 import {createHash} from 'node:crypto';
+import {makePrivateTestPolicy} from './_shared/youtube-local-test-policy.mjs';
+import {localPrivateTestAllowlist} from './_shared/youtube-local-test-allowlist.mjs';
 
 const ORIGIN='https://xn--eliveterinerklinii-8ub94i.com';
 const CHANNEL='UCj2kiAEEF2LyKko9P78RGPQ';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'private,no-store','X-Content-Type-Options':'nosniff'}});
-const allowedOwner=u=>u&&((u.roles||[]).includes('admin')||String(process.env.ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).includes(String(u.email||'').toLowerCase()));
+const allowedOwner=u=>u&&((u.roles||[]).includes('admin')||String(process.env.ADMIN_EMAILS||'').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean).includes(String(u.email||'').trim().toLowerCase()));
 async function bounded(request,max){
  const len=request.headers.get('content-length');
  if(len!==null&&(!/^\d+$/.test(len)||Number(len)>max))throw Error('Payload limit');
@@ -39,28 +41,41 @@ export default async function handler(request){
    const url=new URL(request.url);const action=url.searchParams.get('action');
    if(url.origin!==ORIGIN)return json({error:'Unavailable'},403);
    if(!['readiness','authorize','cancel','begin','status','part'].includes(action))return json({error:'Unknown action'},404);
-   const enabled=false; // deliberate release gate; owner and end-to-end verification required
+   const enabled=false; // normal publication remains disabled, including during the one-shot private test
+   const tests=makePrivateTestPolicy(localPrivateTestAllowlist);
    const browserAction=['readiness','authorize','cancel'].includes(action);
    if(browserAction){
      const user=await getUser();if(!allowedOwner(user))return json({error:'Owner session required'},401);
      if(action!=='readiness'){if(request.method!=='POST')return json({error:'Method'},405);try{verifyRequestOrigin(request)}catch{return json({error:'Origin'},403)}}
      if(action==='readiness'){
        if(request.method!=='GET')return json({error:'Method'},405);
-       try{await createProvider().accountStamp();return json({ready:true,channel:CHANNEL,enabled})}catch{return json({ready:false,enabled})}
+       try{await createProvider().accountStamp();return json({ready:true,channel:CHANNEL,enabled,privateTestOnly:tests.active()})}catch{return json({ready:false,enabled,privateTestOnly:false})}
      }
    }
-   if(!enabled)return json({error:'Local dispatch is not enabled',enabled:false},423);
    if(request.method!=='POST')return json({error:'Method'},405);
+   if(!enabled&&!tests.active())return json({error:'Local dispatch is not enabled',enabled:false},423);
+   // For an active private technical test, deny every unmatched job before calling any provider.
+   let body=null;
+   const id=url.searchParams.get('id'),cap=request.headers.get('x-elci-job-capability');
+   if(action==='authorize'||action==='cancel'){body=JSON.parse((await bounded(request,32768)).toString('utf8'));}
+   if(!enabled){
+     if(action==='authorize'){if(!tests.allowed(body))return json({error:'Private test manifest rejected',enabled:false},423);}
+     else if(!tests.allowedId(action==='cancel'?body?.id:id))return json({error:'Private test job rejected',enabled:false},423);
+   }
+   const store=await postgresPublisherJournal('production-v3');
+   if(!enabled&&action!=='authorize'){
+     const approvedId=action==='cancel'?body.id:id;
+     const saved=await store.get('local-job/'+approvedId,{type:'json',consistency:'strong'});
+     if(!tests.allowed(saved))return json({error:'Private test approval rejected',enabled:false},423);
+   }
    const provider=createProvider();
-   const service=makeGrantService({store:await postgresPublisherJournal('production-v3'),accountStamp:provider.accountStamp,transport:makeYouTubeTransport({getToken:provider.token})});
+   const service=makeGrantService({store,accountStamp:provider.accountStamp,transport:makeYouTubeTransport({getToken:provider.token})});
    if(action==='authorize'||action==='cancel'){
      const user=await getUser();if(!allowedOwner(user))return json({error:'Owner session required'},401);
-     const body=JSON.parse((await bounded(request,32768)).toString('utf8'));
      const owner=String(user.id||user.email||'');
      const value=action==='authorize'?await service.authorize(body,owner):{cancelled:await service.cancel(body.id,owner)};
      return json(value);
    }
-   const id=url.searchParams.get('id'),cap=request.headers.get('x-elci-job-capability');
    if(action==='begin')return json(await service.begin(id,cap));
    if(action==='status')return json(await service.status(id,cap));
    const index=Number(url.searchParams.get('index'));
