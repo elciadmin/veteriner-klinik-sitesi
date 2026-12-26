@@ -83,3 +83,23 @@ test("unexpected upload session host cannot receive the file",async()=>{
   await assert.rejects(t.run,/Geçerli bir YouTube yükleme oturumu/);
   assert.equal(t.count(),2);
 });
+
+
+test("EVOS SEO closed test policy and exact provider metadata/cover validation",async()=>{
+ const {makeSeoExactPolicy}=await import("../netlify/functions/_shared/youtube-seo-manifest.mjs");
+ const {validateYoutubeDelivery,makeYoutubeMetadataTransport}=await import("../netlify/functions/_shared/youtube-metadata-v2.mjs");
+ const {createHash}=await import("node:crypto");
+ const policy=makeSeoExactPolicy([]);assert.equal(policy.size,0);assert.equal(policy.allows({privacy:"private"},"authorize"),false);
+ const channel="UCj2kiAEEF2LyKko9P78RGPQ",meta={title:"EVOS SEO TEST",description:"Technical check",tags:["veteriner","test"],categoryId:"27",defaultLanguage:"tr",madeForKids:false};
+ const cover=Uint8Array.from({length:20},(_,i)=>i),coverAsset={sha256:createHash("sha256").update(cover).digest("hex"),mime:"image/jpeg",bytes:cover.length},job={platform:"youtube",privacy:"private"};
+ const opts={categoryIds:["27"],channel,job,coverAsset};
+ assert.throws(()=>validateYoutubeDelivery(meta,{...opts,channel:"wrong"}));
+ assert.throws(()=>validateYoutubeDelivery({...meta,categoryId:"99"},opts));
+ const approved=validateYoutubeDelivery(meta,opts);assert.equal(approved.status.privacyStatus,"private");assert.deepEqual(approved.snippet.tags,meta.tags);
+ let requests=0;const id="abcdefghijk";
+ const transport=makeYoutubeMetadataTransport({getToken:async()=>"mock",fetchImpl:async(raw,init)=>{requests++;const u=new URL(raw);if(u.pathname.endsWith("/videos"))return Response.json({items:[{id,snippet:{...approved.snippet,channelId:channel},status:approved.status,processingDetails:{processingStatus:"succeeded"}}]});assert.equal(u.pathname,"/upload/youtube/v3/thumbnails/set");assert.equal(init.method,"POST");return Response.json({items:[{default:{url:"https://example.test/mock"}}]})}});
+ await assert.rejects(transport.setCover(id,approved,cover,{ok:true,processing:"processing"}));assert.equal(requests,0);
+ const verified=await transport.verify(id,approved);assert.equal(verified.ok,true);assert.equal(verified.processing,"succeeded");
+ await assert.rejects(transport.setCover(id,approved,new Uint8Array(20),verified));assert.equal(requests,1);
+ const receipt=await transport.setCover(id,approved,cover,verified);assert.equal(receipt.visualVerificationRequired,true);assert.equal(requests,2);
+});
