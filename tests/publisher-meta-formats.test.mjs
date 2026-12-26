@@ -156,3 +156,8 @@ test('SEO exact approvals survive PostgreSQL JSONB order changes, legacy uploads
  const old=stored.specJson;stored.specJson=JSON.stringify({...JSON.parse(old),privacy:'public'});await assert.rejects(service.status(fresh.id,cap));stored.specJson=old;
  now=scheduled+1800001;await assert.rejects(service.begin(fresh.id,cap));assert.equal((await service.status(fresh.id,cap)).state,'cover-accepted-visual-review');
 });
+
+// Exact live test catalogue regression: no general SEO dispatch is enabled.
+test('SEO retest catalogue stays private and bounded',async()=>{
+ const {readFile}=await import('node:fs/promises');const source=await readFile(new URL('../netlify/functions/evos-local-youtube-seo-test-v2.mjs',import.meta.url),'utf8');const match=source.match(/EXACT_SEO_TESTS=Object\.freeze\((\[[^\n]*?\])\)/);assert.ok(match);const entries=JSON.parse(match[1]);assert.match(source,/ENABLED=false/);assert.ok(entries.length<=10);assert.equal(new Set(entries.map(e=>e.id)).size,entries.length);for(const expected of [{"id":"c09363e4-9937-4d3b-aeaf-4baa77a241aa","scheduled":1798296300000,"expires":1798298100000,"digest":"161e6e7237264e2f285d15d69f1a3d3e7067efd3dbadfc7b794a8ca132a9c87e"},{"id":"d1bebbe9-0a19-4ed3-8e89-24c05be5e214","scheduled":1798296600000,"expires":1798298400000,"digest":"8a6e7939c4631682ad266b10ceefba95f278dbdea020ae788c0193f9a320c439"}]){assert.deepEqual(entries.find(e=>e.id===expected.id),expected);assert.equal(expected.expires-expected.scheduled,1800000);}
+});
