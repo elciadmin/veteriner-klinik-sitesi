@@ -7,6 +7,29 @@ const needed={
  'facebook-reel':['pages_show_list','pages_read_engagement','pages_manage_posts'],
  'instagram-reel':['pages_show_list','pages_read_engagement','instagram_basic','instagram_content_publish']
 };
+// Fixed diagnostic enums only: never expose provider payload, token, IDs or arbitrary error text.
+const diagnosticCodes=new Set(['META_RATE_LIMIT','META_TOKEN_REJECTED','META_PERMISSION_DENIED','META_UPSTREAM_5XX','META_RESPONSE_REJECTED']);
+const diagnosticMessages=new Map([
+ ['Pinned clinic Meta configuration missing','CONFIG_MISSING'],
+ ['Selected Meta account changed','ACCOUNT_CHANGED'],
+ ['Pinned Meta account changed','ACCOUNT_CHANGED'],
+ ['Meta scopes/token unavailable','SCOPE_OR_TOKEN'],
+ ['Page/Instagram identity mismatch','ACCOUNT_IDENTITY_MISMATCH'],
+ ['Page CREATE_CONTENT task unavailable','PAGE_TASK_MISSING'],
+ ['Instagram username mismatch','USERNAME_MISMATCH'],
+ ['Approved asset hash/order mismatch','ASSET_MISMATCH'],
+ ['Asset upload ambiguous; no repeat','ASSET_AMBIGUOUS'],
+ ['Relay asset not confirmed','ASSET_RELAY_UNCONFIRMED'],
+ ['Approved ordered asset missing','ASSET_MISSING'],
+ ['Relay file changed','ASSET_CHANGED'],
+ ['Outside test window','WINDOW_EXPIRED'],
+ ['Exact test catalogue denied','EXACT_TEST_DENIED']
+]);
+export function safeMetaDiagnostic(error){
+ if(diagnosticCodes.has(error?.metaDiagnostic))return error.metaDiagnostic;
+ if(error?.name==='TimeoutError'||error?.name==='AbortError')return 'META_TIMEOUT';
+ return diagnosticMessages.get(error?.message)||'UNCLASSIFIED';
+}
 export function makeMetaReelTransport({loadMeta,config,fetchImpl=fetch,clock=Date.now}){
  const ver=config.version||'v26.0';must(/^v[0-9]{1,2}\.0$/.test(ver)&&id(config.pageId)&&id(config.instagramId)&&id(config.appId)&&typeof config.appSecret==='string'&&config.appSecret.length>=12,'Pinned clinic Meta configuration missing');
  const graph='https://graph.facebook.com/'+ver+'/';

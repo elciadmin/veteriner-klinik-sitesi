@@ -100,3 +100,18 @@ test('Meta provider diagnostic never contains raw provider error payload',async(
   await assert.rejects(t.readiness('instagram-reel'),e=>e.metaDiagnostic===expect&&!e.message.includes('secret-mock-error'));
  }
 });
+
+test('owner readiness diagnostics expose fixed categories only and preserve strict denial',async()=>{
+ const {safeMetaDiagnostic,makeMetaReelTransport}=await import('../netlify/functions/_shared/meta-local-reel-transport.mjs');
+ for(const [message,code] of [
+ ['Pinned clinic Meta configuration missing','CONFIG_MISSING'],['Selected Meta account changed','ACCOUNT_CHANGED'],
+ ['Meta scopes/token unavailable','SCOPE_OR_TOKEN'],['Page/Instagram identity mismatch','ACCOUNT_IDENTITY_MISMATCH'],
+ ['Page CREATE_CONTENT task unavailable','PAGE_TASK_MISSING'],['Instagram username mismatch','USERNAME_MISMATCH'],
+ ['token=secret-test-value','UNCLASSIFIED']])assert.equal(safeMetaDiagnostic(Error(message)),code);
+ assert.equal(safeMetaDiagnostic({metaDiagnostic:'secret-test-value',message:'secret-test-value'}),'UNCLASSIFIED');
+ assert.equal(safeMetaDiagnostic({name:'TimeoutError',message:'secret-test-value'}),'META_TIMEOUT');
+ assert.equal(safeMetaDiagnostic({metaDiagnostic:'META_RATE_LIMIT'}),'META_RATE_LIMIT');
+ const config={version:'v26.0',pageId:'12345',instagramId:'67890',appId:'54321',appSecret:'dummy-app-secret'};
+ let calls=0;const t=makeMetaReelTransport({config,loadMeta:async()=>({selectedPage:{id:'99999'}}),fetchImpl:async()=>{calls++;throw Error('must not call')}});
+ await assert.rejects(t.readiness('facebook-reel'),e=>safeMetaDiagnostic(e)==='ACCOUNT_CHANGED');assert.equal(calls,0);
+});
