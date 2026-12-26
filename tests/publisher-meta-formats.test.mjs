@@ -120,3 +120,8 @@ test('approved Meta retest catalogue never authorizes past times or unknown IDs'
  const {makeExactMetaPolicy,EXACT_META_TESTS}=await import('../netlify/functions/_shared/meta-exact-test-policy.mjs');
  for(const e of EXACT_META_TESTS){const p=makeExactMetaPolicy([e],{clock:()=>e.scheduled});assert.equal(p.check(e.id,'authorize'),false);assert.equal(p.check(e.id,'advance'),true);assert.equal(p.check('00000000-0000-4000-8000-000000000000','advance'),false);assert.equal(makeExactMetaPolicy([e],{clock:()=>e.expires}).check(e.id,'advance'),false);}
 });
+
+test('SEO test policy allows only exact private manifests within the approved schedule',async()=>{
+ const {makeSeoExactPolicy,manifestDigest}=await import('../netlify/functions/_shared/youtube-seo-manifest.mjs');
+ const m={id:randomUUID(),compositionId:randomUUID(),approvalHash:'a'.repeat(64),format:'youtube-video',scheduled:1000000,privacy:'private',video:{sha256:'b'.repeat(64),bytes:12,parts:['c'.repeat(64)]},metadata:{title:'EVOS SEO TEST',platform:'youtube-video'},metadataHash:'d'.repeat(64),cover:null,confirmed:true};let now=m.scheduled-60000;const e={id:m.id,scheduled:m.scheduled,expires:m.scheduled+1800000,digest:manifestDigest(m)};const p=makeSeoExactPolicy([e],()=>now);assert.equal(p.allows(m,'authorize'),true);assert.equal(p.allows({...m,privacy:'public'},'authorize'),false);assert.equal(p.allows({...m,metadata:{...m.metadata,title:'changed'}},'authorize'),false);assert.equal(p.allows(m,'begin'),false);now=m.scheduled;assert.equal(p.allows(m,'authorize'),false);assert.equal(p.allows(m,'begin'),true);now=e.expires+1;assert.equal(p.allows(m,'begin'),false);assert.equal(p.allows(m,'status'),true);
+});
