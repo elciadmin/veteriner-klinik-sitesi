@@ -125,3 +125,34 @@ test('SEO test policy allows only exact private manifests within the approved sc
  const {makeSeoExactPolicy,manifestDigest}=await import('../netlify/functions/_shared/youtube-seo-manifest.mjs');
  const m={id:randomUUID(),compositionId:randomUUID(),approvalHash:'a'.repeat(64),format:'youtube-video',scheduled:1000000,privacy:'private',video:{sha256:'b'.repeat(64),bytes:12,parts:['c'.repeat(64)]},metadata:{title:'EVOS SEO TEST',platform:'youtube-video'},metadataHash:'d'.repeat(64),cover:null,confirmed:true};let now=m.scheduled-60000;const e={id:m.id,scheduled:m.scheduled,expires:m.scheduled+1800000,digest:manifestDigest(m)};const p=makeSeoExactPolicy([e],()=>now);assert.equal(p.allows(m,'authorize'),true);assert.equal(p.allows({...m,privacy:'public'},'authorize'),false);assert.equal(p.allows({...m,metadata:{...m.metadata,title:'changed'}},'authorize'),false);assert.equal(p.allows(m,'begin'),false);now=m.scheduled;assert.equal(p.allows(m,'authorize'),false);assert.equal(p.allows(m,'begin'),true);now=e.expires+1;assert.equal(p.allows(m,'begin'),false);assert.equal(p.allows(m,'status'),true);
 });
+
+test('SEO exact approvals survive PostgreSQL JSONB order changes, legacy uploads remain blocked',async()=>{
+ const {createHash}=await import('node:crypto');
+ const {makeSeoGrantService}=await import('../netlify/functions/_shared/youtube-seo-grant-v2.mjs');
+ const {makeSeoExactPolicy,manifestDigest,metadataDigest}=await import('../netlify/functions/_shared/youtube-seo-manifest.mjs');
+ const hash=x=>createHash('sha256').update(x).digest('hex');
+ // PostgreSQL JSONB sorts keys by length then lexical order; JSON strings
+ // are preserved. Test the actual persistence boundary, not structuredClone.
+ function jsonb(x){if(Array.isArray(x))return x.map(jsonb);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort((a,b)=>a.length-b.length||(a<b?-1:a>b?1:0)).map(k=>[k,jsonb(x[k])]));return x}
+ class JsonbStore extends Store{async setJSON(k,v,o){return super.setJSON(k,jsonb(v),o)}}
+ const scheduled=1000000;let now=scheduled-120000,stamp='clinic',starts=0,chunks=0,covers=0;
+ const video=Buffer.from('synthetic mp4 test bytes'),cover=Buffer.from('synthetic cover bytes');
+ const makeSpec=withCover=>{let format=withCover?'youtube-video':'youtube-short';const metadata={platform:format,title:'EVOS SEO TEST',caption:'test only',tags:['EVOS test','veteriner klinigi'],categoryId:'15',defaultLanguage:'tr',madeForKids:false,...(withCover?{thumbnailHash:hash(cover)}:{})};return{id:randomUUID(),compositionId:randomUUID(),approvalHash:'a'.repeat(64),format,scheduled,privacy:'private',video:{sha256:hash(video),bytes:video.length,parts:[hash(video)]},metadata,metadataHash:metadataDigest(metadata),cover:withCover?{sha256:hash(cover),mime:'image/jpeg',bytes:cover.length}:null,confirmed:true}};
+ const [legacy,legacyShort,fresh]=[makeSpec(true),makeSpec(false),makeSpec(true)];
+ const policy=makeSeoExactPolicy([legacy,legacyShort,fresh].map(m=>({id:m.id,digest:manifestDigest(m),scheduled,expires:scheduled+1800000})),()=>now);
+ const store=new JsonbStore(),cfg={store,policy,clock:()=>now,accountStamp:async()=>stamp,metadataTransport:{categories:async()=>[{id:'15'}],createSession:async(approved,total)=>{starts++;assert.equal(approved.status.privacyStatus,'private');assert.equal(approved.snippet.categoryId,'15');assert.equal(total,video.length);return{session:'synthetic-session'}},verify:async()=>({ok:true,processing:'succeeded'}),setCover:async(id,approved,bytes)=>{covers++;assert.deepEqual(bytes,cover);return{accepted:true,id}}},resumable:{status:async()=>({state:'incomplete',offset:0}),chunk:async()=>{chunks++;return{state:'complete',id:'abcdefghijk'}}}};
+ const service=makeSeoGrantService(cfg),owners=[];
+ for(const m of [legacy,legacyShort,fresh])owners.push(await service.authorize(m,'synthetic-owner'));
+ const key=m=>'local-seo-v2/'+m.id+'/approval';
+ for(const m of [legacy,legacyShort]){const row=await store.get(key(m));delete row.specJson;assert.notEqual(manifestDigest(row.spec),row.digest);assert.notEqual(metadataDigest(row.spec.metadata),row.spec.metadataHash);}
+ now=scheduled;
+ for(let i=0;i<2;i++){const m=[legacy,legacyShort][i],cap=owners[i].cap;assert.deepEqual(await service.status(m.id,cap),{state:'review-required',confirmedNoUpload:true});await assert.rejects(service.begin(m.id,cap),/Legacy SEO approval is read-only/);assert.equal(await store.get('local-seo-v2/'+m.id+'/video-claim'),null);}
+ await assert.rejects(service.status(legacy.id,'d'.repeat(64)));
+ const legacyRow=await store.get(key(legacy));legacyRow.spec.metadata.title='tampered';await assert.rejects(service.status(legacy.id,owners[0].cap));legacyRow.spec.metadata.title=legacy.metadata.title;
+ stamp='wrong';await assert.rejects(service.status(legacy.id,owners[0].cap),/Account changed/);stamp='clinic';
+ const cap=owners[2].cap;const stored=await store.get(key(fresh));assert.notEqual(manifestDigest(stored.spec),stored.digest);assert.equal(manifestDigest(JSON.parse(stored.specJson)),stored.digest);
+ assert.equal(starts,0);assert.equal((await service.begin(fresh.id,cap)).state,'ready');assert.equal((await service.begin(fresh.id,cap)).state,'ready');assert.equal(starts,1);
+ assert.equal((await service.part(fresh.id,cap,0,video)).state,'video-uploaded');assert.equal((await service.verify(fresh.id,cap)).state,'cover-ready');assert.equal((await service.cover(fresh.id,cap,cover)).state,'cover-accepted-visual-review');assert.equal((await service.cover(fresh.id,cap,cover)).state,'cover-accepted-visual-review');assert.equal(chunks,1);assert.equal(covers,1);
+ const old=stored.specJson;stored.specJson=JSON.stringify({...JSON.parse(old),privacy:'public'});await assert.rejects(service.status(fresh.id,cap));stored.specJson=old;
+ now=scheduled+1800001;await assert.rejects(service.begin(fresh.id,cap));assert.equal((await service.status(fresh.id,cap)).state,'cover-accepted-visual-review');
+});
