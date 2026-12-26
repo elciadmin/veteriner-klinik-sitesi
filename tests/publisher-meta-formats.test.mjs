@@ -115,3 +115,8 @@ test('owner readiness diagnostics expose fixed categories only and preserve stri
  let calls=0;const t=makeMetaReelTransport({config,loadMeta:async()=>({selectedPage:{id:'99999'}}),fetchImpl:async()=>{calls++;throw Error('must not call')}});
  await assert.rejects(t.readiness('facebook-reel'),e=>safeMetaDiagnostic(e)==='ACCOUNT_CHANGED');assert.equal(calls,0);
 });
+
+test('approved Meta retest catalogue never authorizes past times or unknown IDs',async()=>{
+ const {makeExactMetaPolicy,EXACT_META_TESTS}=await import('../netlify/functions/_shared/meta-exact-test-policy.mjs');
+ for(const e of EXACT_META_TESTS){const p=makeExactMetaPolicy([e],{clock:()=>e.scheduled});assert.equal(p.check(e.id,'authorize'),false);assert.equal(p.check(e.id,'advance'),true);assert.equal(p.check('00000000-0000-4000-8000-000000000000','advance'),false);assert.equal(makeExactMetaPolicy([e],{clock:()=>e.expires}).check(e.id,'advance'),false);}
+});

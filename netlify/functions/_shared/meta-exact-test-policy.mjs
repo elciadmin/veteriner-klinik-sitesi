@@ -3,32 +3,32 @@ import {META_ARCHIVE_TEST_FORMATS,isTestId,isHash} from './meta-archive-test-for
 export const CLINIC_META=Object.freeze({pageId:'1400995733104701',instagramId:'17841458578371030',username:'elcivetklinigi'});
 export const EXACT_META_TESTS=Object.freeze([
   {
-    "id": "4d3b8404-51ce-4787-9a30-1618a84aacaf",
+    "id": "72b7a27c-9724-40c3-8935-abd30e87ef2a",
     "platform": "facebook-photo",
-    "scheduled": 1798287000000,
-    "expires": 1798288800000,
-    "digest": "826840d2c5fba52b51c1e12f182b7e86732ae9c62dec598cb5fce5d7890b7faf"
+    "scheduled": 1798289400000,
+    "expires": 1798291200000,
+    "digest": "12d0b52fa6fa596bffd1377178e7d4cbedfa332f4c8f943d890d0549c2e317a1"
   },
   {
-    "id": "8ec2a37a-287a-4bf1-8664-b47ccc048ba5",
+    "id": "122ce4fc-ec75-4711-88d7-01d4d91066e3",
     "platform": "instagram-photo-story",
-    "scheduled": 1798287240000,
-    "expires": 1798289040000,
-    "digest": "5fa626c661c64919df39232c239f67d8e19b38aafd34c88ef76845b319db3c1e"
+    "scheduled": 1798289700000,
+    "expires": 1798291500000,
+    "digest": "a07c06dff81f5f251aa6b07cbc1a631f309a9764aa287437fdcf7b277ed57d6b"
   },
   {
-    "id": "415d24ec-672c-4249-b360-0009c1b16e55",
+    "id": "fa51c632-0e41-4ac5-8056-4bde4e569305",
     "platform": "facebook-carousel",
-    "scheduled": 1798287480000,
-    "expires": 1798289280000,
-    "digest": "8e0ea0832340a20d00090bf3dbe9a0657aac56f93584a919e2c0563c25275b87"
+    "scheduled": 1798290000000,
+    "expires": 1798291800000,
+    "digest": "768e7c0f518e1ff6b85a2b986c461da88ddc5409f91571315332d9d57906b309"
   },
   {
-    "id": "a56da513-38bc-415b-bdcc-d58f7171f234",
+    "id": "ea7d83f9-87c8-4b7d-bccd-7c0c7398b086",
     "platform": "facebook-video",
-    "scheduled": 1798287720000,
-    "expires": 1798289520000,
-    "digest": "196e5dd8bccf43c76669108cddb2870aac9536a13e96048bd6447b88d36c5973"
+    "scheduled": 1798290300000,
+    "expires": 1798292100000,
+    "digest": "0b7ada5d0a6d44faf0ebe555ddd7f424bfb4c7c1708149012d3a32053732ace3"
   }
 ]); // intentionally empty; replace only after owner-reviewed exact manifest list
 export const MAX_TESTS=11;
