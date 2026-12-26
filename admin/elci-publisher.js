@@ -360,10 +360,12 @@
       ? (meta.selectedPage ? meta.selectedPage.name + (meta.selectedPage.instagramUsername ? " · @" + meta.selectedPage.instagramUsername : "") : "Hesap bağlı · Facebook Sayfası seçilmeli")
       : (setup.meta ? "Bağlanmaya hazır" : "Meta uygulama bilgileri eksik");
 
+    const metaIds = meta.selectedPage && /^\d+$/.test(String(meta.selectedPage.id||'')) && /^\d+$/.test(String(meta.selectedPage.instagramBusinessAccountId||'')) ? ' · Kayıtlı Facebook ID: '+meta.selectedPage.id+' · Instagram ID: '+meta.selectedPage.instagramBusinessAccountId : '';
+
     root.innerHTML =
       '<div class="connection-row">' +
         '<i class="fa-brands fa-meta"></i>' +
-        '<div><strong>Facebook + Instagram</strong><small>' + esc(metaText) + '</small></div>' +
+        '<div><strong>Facebook + Instagram</strong><small>' + esc(metaText + metaIds) + '</small></div>' +
         (meta.connected
           ? '<button type="button" class="disconnect-btn" data-disconnect="meta">Ayır</button>'
           : '<button type="button" class="connect-btn" data-connect="meta" ' + (setup.meta ? "" : "disabled") + '>Meta’yı Bağla</button>') +
