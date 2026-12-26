@@ -3,81 +3,32 @@ import {META_ARCHIVE_TEST_FORMATS,isTestId,isHash} from './meta-archive-test-for
 export const CLINIC_META=Object.freeze({pageId:'1400995733104701',instagramId:'17841458578371030',username:'elcivetklinigi'});
 export const EXACT_META_TESTS=Object.freeze([
   {
-    "id": "a3bb3d3e-ac5d-46a9-8c8f-73692639b1a7",
-    "platform": "instagram-reel",
-    "scheduled": 1798282800000,
-    "expires": 1798284600000,
-    "digest": "fd32044ac8846d0f8219ac92618aa4c525299715b431def7fa75c3d50f0e112f"
-  },
-  {
-    "id": "677a4360-2148-44ae-a69b-fc47c52e1211",
-    "platform": "facebook-reel",
-    "scheduled": 1798282920000,
-    "expires": 1798284720000,
-    "digest": "d381e2e2a2bcdea0fff2925a30083cb10b95fa0d2aa3bd4efa38c68881dc431b"
-  },
-  {
-    "id": "f93c1a51-2fd3-4801-9199-1985ec681273",
-    "platform": "instagram-photo",
-    "scheduled": 1798283040000,
-    "expires": 1798284840000,
-    "digest": "ec9d5fc12bbdc1ae90b64d12f92afdb50bfcdc89f745e24359519b57adc163b9"
-  },
-  {
-    "id": "cc63caa6-2560-4d1b-b81d-82ce99f38b5b",
+    "id": "4d3b8404-51ce-4787-9a30-1618a84aacaf",
     "platform": "facebook-photo",
-    "scheduled": 1798283160000,
-    "expires": 1798284960000,
-    "digest": "039ef71b1af53c28eae7267d782aa71f9d59ace74dd2c1ec31ebae0a30c17ccb"
+    "scheduled": 1798287000000,
+    "expires": 1798288800000,
+    "digest": "826840d2c5fba52b51c1e12f182b7e86732ae9c62dec598cb5fce5d7890b7faf"
   },
   {
-    "id": "ff103d0a-72ac-4641-923e-08d85897a04e",
+    "id": "8ec2a37a-287a-4bf1-8664-b47ccc048ba5",
     "platform": "instagram-photo-story",
-    "scheduled": 1798283280000,
-    "expires": 1798285080000,
-    "digest": "5d8fe27cb4cc3e38d068699a9719c251b053ed015fe0e9845be357299dc552a7"
+    "scheduled": 1798287240000,
+    "expires": 1798289040000,
+    "digest": "5fa626c661c64919df39232c239f67d8e19b38aafd34c88ef76845b319db3c1e"
   },
   {
-    "id": "47975d07-7e04-43b5-b6b5-3361d5cf7ee2",
-    "platform": "facebook-photo-story",
-    "scheduled": 1798283400000,
-    "expires": 1798285200000,
-    "digest": "424b9bc4894d597b9a80c409c81505a92e29edd55b4b6ed282230071e7e4df6a"
-  },
-  {
-    "id": "a7efe1d4-36d7-4d5c-8ff1-5ceaf0629dea",
-    "platform": "instagram-story",
-    "scheduled": 1798283520000,
-    "expires": 1798285320000,
-    "digest": "1d1c23e01aacd2de5c5bd38f917f781a1d935ecf86a37ef5275bef9175a076e4"
-  },
-  {
-    "id": "9be503ff-e327-42ab-8dc5-42e56b21fc40",
-    "platform": "facebook-story",
-    "scheduled": 1798283640000,
-    "expires": 1798285440000,
-    "digest": "9a856b2f3f555c78c54f8f42c497d886bd1d04ba971fccdad587abb9c3016f33"
-  },
-  {
-    "id": "76b8bba4-d652-4446-a7d1-fec3bbf6b848",
-    "platform": "instagram-carousel",
-    "scheduled": 1798283760000,
-    "expires": 1798285560000,
-    "digest": "de7d4ff81afbaec5899bc5f96fadc49c5d04f22dc7ecd9d1a20df260d6e32ae8"
-  },
-  {
-    "id": "bfb11c66-6861-4a7e-83a4-9b46899e4cc6",
+    "id": "415d24ec-672c-4249-b360-0009c1b16e55",
     "platform": "facebook-carousel",
-    "scheduled": 1798283880000,
-    "expires": 1798285680000,
-    "digest": "f7b670ec7447f53af9a9dcf98df8f324d23a474fd7d734b192b2487dcd27e639"
+    "scheduled": 1798287480000,
+    "expires": 1798289280000,
+    "digest": "8e0ea0832340a20d00090bf3dbe9a0657aac56f93584a919e2c0563c25275b87"
   },
   {
-    "id": "a001dd68-8925-49fb-bb18-a58210b103f8",
+    "id": "a56da513-38bc-415b-bdcc-d58f7171f234",
     "platform": "facebook-video",
-    "scheduled": 1798284000000,
-    "expires": 1798285800000,
-    "digest": "e2351798081a1ca894339bcc335920a85c46eaac45a0a52bd5c5f4b042d414f2"
+    "scheduled": 1798287720000,
+    "expires": 1798289520000,
+    "digest": "196e5dd8bccf43c76669108cddb2870aac9536a13e96048bd6447b88d36c5973"
   }
 ]); // intentionally empty; replace only after owner-reviewed exact manifest list
 export const MAX_TESTS=11;
