@@ -4,7 +4,7 @@ import {postgresPublisherJournal} from './_shared/publisher-postgres-journal.mjs
 import {scheduledAccountStamp} from './publisher.mjs';
 import {makeYouTubeTransport,CHUNK} from './_shared/youtube-resumable-local.mjs';
 import {makeGrantService} from './_shared/local-dispatch-grant-core.mjs';
-import {createHash} from 'node:crypto';
+import {createHash,timingSafeEqual} from 'node:crypto';
 import {makePrivateTestPolicy} from './_shared/youtube-local-test-policy.mjs';
 import {localPrivateTestAllowlist} from './_shared/youtube-local-test-allowlist.mjs';
 
@@ -40,7 +40,7 @@ export default async function handler(request){
  try{
    const url=new URL(request.url);const action=url.searchParams.get('action');
    if(url.origin!==ORIGIN)return json({error:'Unavailable'},403);
-   if(!['readiness','authorize','cancel','begin','status','part'].includes(action))return json({error:'Unknown action'},404);
+   if(!['readiness','authorize','cancel','begin','status','part','probe'].includes(action))return json({error:'Unknown action'},404);
    const enabled=false; // normal publication remains disabled, including during the one-shot private test
    const tests=makePrivateTestPolicy(localPrivateTestAllowlist);
    const browserAction=['readiness','authorize','cancel'].includes(action);
@@ -67,6 +67,17 @@ export default async function handler(request){
      const approvedId=action==='cancel'?body.id:id;
      const saved=await store.get('local-job/'+approvedId,{type:'json',consistency:'strong'});
      if(!tests.allowed(saved))return json({error:'Private test approval rejected',enabled:false},423);
+   }
+   if(action==='probe'){
+     const saved=await store.get('local-job/'+id,{type:'json',consistency:'strong'});
+     if(!tests.allowed(saved))return json({ok:false,stage:'manifest'},423);
+     if(typeof cap!=='string'||! /^[a-f0-9]{64}$/.test(cap)||!(/^[a-f0-9]{64}$/.test(String(saved.capHash||''))&&timingSafeEqual(Buffer.from(createHash('sha256').update(cap).digest('hex')),Buffer.from(saved.capHash))))return json({ok:false,stage:'capability'},403);
+     let currentStamp;try{currentStamp=await createProvider().accountStamp()}catch{return json({ok:false,stage:'provider-identity'},503)}
+     if(currentStamp!==saved.accountStamp)return json({ok:false,stage:'account-changed'},409);
+     const decision=await store.get('local-decision/'+id,{type:'json',consistency:'strong'});
+     const session=await store.get('local-session/'+id,{type:'json',consistency:'strong'});
+     const receipt=await store.get('local-receipt/'+id,{type:'json',consistency:'strong'});
+     return json({ok:true,stage:'verified',decision:decision?.purpose||null,sessionPresent:!!session,receiptPresent:!!receipt});
    }
    const provider=createProvider();
    const service=makeGrantService({store,accountStamp:provider.accountStamp,transport:makeYouTubeTransport({getToken:provider.token})});
