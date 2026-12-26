@@ -20,9 +20,9 @@ export async function advanceMetaPlan({store,publicationId,accountStamp,readAcco
  if(!await once(store,prefix+'manifest',manifest)){const old=await get(store,prefix+'manifest');if(old?.hash!==hash||old?.accountStamp!==accountStamp)return hold('changed_plan_or_account')}
  const values={};
  for(const s of plan.steps){
-  if(await readAccountStamp()!==accountStamp)return hold('account_changed');
   const saved=await get(store,prefix+'result/'+s.key);
   if(saved){if(saved.state==='failed')return {state:'failed',step:s.key};if(saved.state!=='ready')return hold('invalid_journal');values[s.key]=saved;continue}
+  if(await readAccountStamp()!==accountStamp)return hold('account_changed');
   if(s.kind==='mutation'){
    // Any interrupted or ambiguous mutation remains blocked; never retry an unknown remote publish.
    if(!await once(store,prefix+'claim/'+s.key,{key:s.key,hash}))return hold('ambiguous_'+s.key);
