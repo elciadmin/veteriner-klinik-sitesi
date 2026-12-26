@@ -5,7 +5,7 @@ import {composerDirty,clearComposer} from './evos-publication-composer.mjs';
 import {contentDraftDirty,clearContentDrafts} from './evos-content-draft-editor.mjs';
 const $=id=>document.getElementById(id),status=$('status'),work=$('work');
 const origin='https://xn--eliveterinerklinii-8ub94i.com';
-const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status',history:'/.netlify/functions/publisher',content:'/.netlify/functions/evos-content-summary',backups:'/.netlify/functions/admin-backups?summary=1',publication:'/.netlify/functions/evos-desktop-publisher'};
+const routes={appointments:'/.netlify/functions/appointments-desktop',publisher:'/.netlify/functions/evos-channel-status',history:'/.netlify/functions/publisher',content:'/.netlify/functions/evos-content-summary',backups:'/.netlify/functions/admin-backups?summary=1',publication:'/.netlify/functions/evos-desktop-publisher',trash:'/.netlify/functions/evos-appointment-trash'};
 const labels={new:'Yeni',callback:'Geri arama',contacted:'Görüşüldü',confirmed:'Onaylandı'};
 const channelKeys=['website','facebook','instagram','youtube','gmb'];
 let selected='appointments', busy=false, timer=null, generation=0, editing=false;
@@ -16,7 +16,7 @@ function card(title){const e=node('section',null,'card');e.append(node('h2',titl
 async function request(which,{method='GET',body,query}={}){
  if(location.origin!==origin||!navigator.onLine)throw Error('Unverified');
  const path=which==='detail'?'/.netlify/functions/evos-appointment-detail':routes[which];
- if(!path||!['GET','PATCH','POST'].includes(method)||method==='POST'&&which!=='publication'||method==='PATCH'&&which!=='appointments'||query&&!['detail','content'].includes(which))throw Error('Unverified');
+ if(!path||!['GET','PATCH','POST'].includes(method)||method==='POST'&&which!=='publication'||method==='PATCH'&&!['appointments','trash'].includes(which)||query&&!['detail','content'].includes(which))throw Error('Unverified');
  const user=identity()?.currentUser();if(!user||typeof user.jwt!=='function')throw Error('Unauthorized');
  const token=await user.jwt();if(typeof token!=='string'||!token||token.length>16000)throw Error('Unauthorized');
  const url=new URL(path,origin);if(query){if(which==='content'&&!['blog','announcements','faq'].includes(query))throw Error('Invalid collection');url.searchParams.set(which==='content'?'type':'id',query)}
@@ -29,6 +29,21 @@ async function readPublic(path){if(!identity()?.currentUser()||location.origin!=
 
 function button(label,fn){const b=node('button',label);b.type='button';b.addEventListener('click',fn);return b}
 function closeDetail(){editing=false;generation++;work.replaceChildren();refresh()}
+const trashReasons={spam:'Sahte / spam',mockery:'Alay / kötüye kullanım',duplicate:'Tekrarlanan talep',invalid:'Geçersiz talep',other:'Diğer'};
+async function trashView(){
+ if(editing||busy)return;editing=true;const g=++generation;work.replaceChildren();message('Çöp kutusu doğrulanıyor.');
+ try{
+ const v=await read('trash');if(g!==generation||v.ownerOnly!==true||v.complete!==true||v.externalSent!==false||!Array.isArray(v.appointments)||v.appointments.length>250||v.appointments.some(a=>!safeId(a.id)||typeof a.version!=='string'||a.status!=='trashed'||!Object.hasOwn(trashReasons,a.reason)||!Object.hasOwn(labels,a.priorStatus)))throw Error('Unavailable');
+ const c=card('Randevu çöp kutusu');c.append(button('Listeye dön',closeDetail),node('p','Kalıcı silme yoktur. Geri alınan onaylı kayıtların saatleri yeniden onay gerektirir. Önceden gönderilen e-postalar değişmez.'));
+ if(!v.appointments.length)c.append(node('p','Çöp kutusu boş.'));
+ for(const a of v.appointments){const r=node('div',null,'row');const info=node('div');info.append(node('b',[a.species,a.service,a.requestedDate,a.requestedTime].filter(Boolean).join(' · ')),node('p',trashReasons[a.reason]+' · Önceki durum: '+labels[a.priorStatus]+' · '+a.trashedAt+' · '+a.id.slice(-12)));const restore=button('Geri al',async()=>{
+ if(restore.disabled||!window.confirm(a.priorStatus==='confirmed'?'Bu kayıt geri aramaya dönecek; önceki saat için yeniden onay gerekir. Geri alınsın mı?':'Bu randevu talebi açık listeye geri alınsın mı?'))return;
+ restore.disabled=true;message('Geri alma doğrulanıyor.');
+ try{const result=await request('trash',{method:'PATCH',body:{id:a.id,expectedVersion:a.version,action:'restore',reason:null,requestId:crypto.randomUUID(),confirmedByUser:true}});if(result.externalSent!==false||result.action!=='restore'||result.appointment?.id!==a.id||result.appointment.status!==(a.priorStatus==='confirmed'?'callback':a.priorStatus))throw Error('Uncertain');if(g===generation){editing=false;generation++;work.replaceChildren();message('Randevu geri alındı. Dış mesaj gönderilmedi.');await refresh()}}
+ catch(e){if(g===generation){message(e.status===409?'Kayıt değişti; listeyi tekrar açın.':'Geri alma doğrulanamadı; yeniden açıp durumu kontrol edin. Otomatik tekrar yok.');restore.disabled=true}}
+ });r.append(info,restore);c.append(r)}message(v.appointments.length+' kayıt · yalnız klinik sahibi.');
+ }catch{if(g===generation){work.replaceChildren();message('Çöp kutusu doğrulanamadı veya sahip yetkisi gerekli.');card('Randevu çöp kutusu').append(button('Listeye dön',closeDetail))}}
+}
 async function detail(id){
  if(editing||busy||!safeId(id))return;editing=true;const g=++generation;work.replaceChildren();message('Seçili kayıt doğrulanıyor.');
  try{
@@ -44,7 +59,16 @@ async function detail(id){
  submitting=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;message('Karar işleniyor...');
  try{const v=await request('appointments',{method:'PATCH',body:{id,expectedVersion:d.version,status:decision,requestId:crypto.randomUUID(),confirmedByUser:true,confirmedDate:decision==='confirmed'?date.value:null,confirmedTime:decision==='confirmed'?time.value:null}});if(v.externalSent!==false||v.appointment?.id!==id||v.appointment?.status!==decision)throw Error('Belirsiz sonuç');if(g!==generation)return;editing=false;generation++;work.replaceChildren();message('Karar kaydedildi. Dış mesaj gönderilmedi.');await refresh()}
  catch(e){if(g===generation){message(e.status===409?'Kayıt değişti. Yeniden açıp kontrol edin.':e.status===423?'Randevu yazma bağlantısı henüz açılmadı.':'Karar doğrulanamadı. Yenileyip mevcut durumu kontrol edin; otomatik tekrar yapılmaz.');for(const b of actions.querySelectorAll('button'))b.disabled=b.textContent!=='Geri dön';}}
- }));c.append(actions);message('Ayrıntı gösteriliyor · yalnız bu yetkili ekran.');
+ }));c.append(actions);
+ if(d.canTrash===true){
+ const box=node('div',null,'card'),heading=node('h3','Sahte / alay amaçlı talebi çöp kutusuna taşı'),reason=node('select');for(const [value,label] of [['','Gerekçe seçin'],...Object.entries(trashReasons)]){const o=node('option',label);o.value=value;reason.append(o)}
+ const rl=node('label','Gerekçe');rl.append(reason);const verify=node('input');verify.type='checkbox';const vl=node('label','Bu seçili kaydı çöp kutusuna taşımayı onaylıyorum.');vl.prepend(verify);
+ const remove=button('Çöp kutusuna taşı',async()=>{if(submitting||!verify.checked||!Object.hasOwn(trashReasons,reason.value)){message('Gerekçe ve açık çöp kutusu onayı gerekli.');return}submitting=true;remove.disabled=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;message('Talep çöpe taşınıyor.');
+ try{const v=await request('trash',{method:'PATCH',body:{id,expectedVersion:d.version,action:'trash',reason:reason.value,requestId:crypto.randomUUID(),confirmedByUser:true}});if(v.externalSent!==false||v.action!=='trash'||v.appointment?.id!==id||v.appointment.status!=='trashed')throw Error('Uncertain');if(g===generation){editing=false;generation++;work.replaceChildren();message('Talep çöp kutusuna taşındı; dış mesaj gönderilmedi.');await refresh()}}
+ catch(e){if(g===generation){message(e.status===409?'Kayıt değişti; yeniden açıp kontrol edin.':'Çöp kutusu işlemi doğrulanamadı; otomatik tekrar yok.');for(const b of actions.querySelectorAll('button'))b.disabled=b.textContent!=='Geri dön';}}
+ });reason.addEventListener('change',()=>{verify.checked=false});box.append(heading,node('p','Kayıt aktif listeden ve onaylı takvimden çıkar; denetim izi kalır ve geri alınabilir.'),rl,vl,remove);c.append(box)
+ }
+ message('Ayrıntı gösteriliyor · yalnız bu yetkili ekran.');
  }catch{if(g===generation){editing=false;work.replaceChildren();message('Ayrıntılar doğrulanamadı.');const c=card('Randevu talebi');c.append(button('Listeye dön',closeDetail))}}
 }
 
@@ -67,7 +91,7 @@ async function refresh(){
  await publishSignal(x.appointments,g);calendarVerified=true;
  if(g!==generation)return;
  if(current==='appointments'){
- work.replaceChildren();const c=card('Açık randevular');message(x.appointments.length+' açık kayıt · '+x.appointments.filter(a=>a.status==='new').length+' yeni talep');
+ work.replaceChildren();const c=card('Açık randevular');if(x.canTrash===true)c.append(button('Randevu çöp kutusu',trashView));message(x.appointments.length+' açık kayıt · '+x.appointments.filter(a=>a.status==='new').length+' yeni talep');
  if(!x.appointments.length)c.append(node('p','Doğrulanmış açık talep yok.'));
  for(const a of x.appointments){const r=node('div',null,'row');r.append(node('b',[a.species,a.service,a.requestedDate,a.requestedTime].filter(Boolean).join(' · ')),node('span',labels[a.status],'badge'),button('Detayı aç',()=>detail(a.id)));c.append(r)}
  c.append(node('p','Özet kişisel iletişim bilgisi göstermez. Yetkili ayrıntı ekranından karar verilebilir; yazma bağlantısı yalnız doğrulanırsa açılır.'));
@@ -77,7 +101,7 @@ async function refresh(){
  work.replaceChildren();const c=card('Bağlı dijital kanallar');for(const k of channelKeys){const a=p.channels[k];const r=node('div',null,'row');r.append(node('b',a?.label||k),node('span',a?.ready===true?'Bağlantı hazır sinyali':a?.ready===false?'Bağlantı eksik':'Doğrulanamadı','badge'));c.append(r)}c.append(node('p','Bu durumlar hesap yapılandırmasına aittir; gerçek yayın teslimatı doğrulanmış değildir.'));message('Kanal durumu okundu.')
  }else{
  if(work.children.length&&(current==='publications'&&composerDirty()||contentDraftDirty(current)))return;
- const content=await renderWorkspace(current,{read,readPublic,appointments:x.appointments});if(g!==generation||!identity()?.currentUser())return;work.replaceChildren(content);message(sections[current]+' · güvenli kaynak okuması; yazma kapalı.');
+ const content=await renderWorkspace(current,{read,readPublic,appointments:x.appointments});if(g!==generation||!identity()?.currentUser())return;work.replaceChildren(content);if(current==='archive'&&x.canTrash===true)card('Randevu çöp kutusu').append(button('Çöp kutusunu aç',trashView));message(sections[current]+' · güvenli kaynak okuması; yazma kapalı.');
  }
  }catch{if(g===generation){work.replaceChildren();if(!calendarVerified)unavailable();message(calendarVerified?'Seçili bölüm doğrulanamadı; randevu bağlantısı korunuyor.':'Kaynak doğrulanamadı veya giriş gerekli. Sıfır talep varsayılmadı.')}}finally{busy=false;if(g!==generation&&identity()?.currentUser())queueMicrotask(refresh)}
 }
