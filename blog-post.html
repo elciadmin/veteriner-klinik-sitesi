@@ -13,6 +13,15 @@
   <link rel="stylesheet" href="/assets/css/tokens.css">
   <link rel="stylesheet" href="/assets/css/styles.css">
   <link rel="stylesheet" href="/assets/css/elci-system.css">
+  <style>
+    .runtime-blog-figure{margin:1.5rem 0;text-align:center}
+    .runtime-blog-figure img{display:block;max-width:100%;height:auto;margin:auto;border-radius:12px}
+    .runtime-blog-table{max-width:100%;overflow-x:auto;margin:1.2rem 0}
+    .runtime-blog-table table{border-collapse:collapse;width:100%;min-width:440px;font-size:.94em}
+    .runtime-blog-table th,.runtime-blog-table td{border:1px solid #cde2e7;padding:.65rem;vertical-align:top;text-align:left}
+    .runtime-blog-table th{background:#f0f5f6;color:#432d78}
+    .runtime-cover-caption{font-size:.9rem;text-align:center;color:#535b6b;margin:.65rem 1rem}
+  </style>
 </head>
 <body class="blog-article-page">
 <header>
@@ -47,10 +56,79 @@
   const params = new URLSearchParams(location.search);
   const slug = params.get('slug');
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeUrl = (value, image = false) => {
+    try {
+      const u = new URL(String(value).trim(), location.origin);
+      if (u.protocol === 'https:' && !u.username && !u.password) return u.href;
+      if (!image && ['tel:', 'mailto:'].includes(u.protocol)) return u.href;
+    } catch {}
+    return '';
+  };
+  const inline = value => {
+    const tokens = /\[([^\]\n]+)\]\(([^)\s]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*/g;
+    let out = '', from = 0;
+    for (const m of String(value).matchAll(tokens)) {
+      out += esc(String(value).slice(from, m.index));
+      if (m[1]) {
+        const href = safeUrl(m[2]);
+        out += href ? '<a href="' + esc(href) + '">' + esc(m[1]) + '</a>' : esc(m[1]);
+      } else if (m[3]) out += '<strong>' + esc(m[3]) + '</strong>';
+      else out += '<em>' + esc(m[4]) + '</em>';
+      from = m.index + m[0].length;
+    }
+    return out + esc(String(value).slice(from));
+  };
+  // Supported Markdown only. All CMS text and attributes are escaped.
   const renderText = value => {
     const text = String(value || '').trim();
     if (!text) return '<p>İçerik hazırlanıyor.</p>';
-    return text.split(/\n\s*\n/).map(p => '<p>' + esc(p).replace(/\n/g,'<br>') + '</p>').join('');
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    const cells = l => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(s => s.trim());
+    const divider = l => /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(l || '');
+    const isTable = l => /^\s*\|.*\|\s*$/.test(l || '');
+    const imageRe = /^!\[([^\]]*)\]\(([^)\s]+)\)$/;
+    const headingRe = /^(#{1,6})\s+(.+)$/;
+    const listRe = /^[-*]\s+(.+)$/;
+    const orderedRe = /^\d+\.\s+(.+)$/;
+    const special = (l, n) => headingRe.test(l) || imageRe.test(l) || listRe.test(l) || orderedRe.test(l) || /^-{3,}$/.test(l) || (isTable(l) && divider(n));
+    while (i < lines.length) {
+      const l = lines[i].trim();
+      if (!l) { i++; continue; }
+      let m;
+      if ((m = l.match(headingRe))) {
+        const level = Math.max(2, m[1].length);
+        out.push('<h' + level + '>' + inline(m[2]) + '</h' + level + '>'); i++; continue;
+      }
+      if ((m = l.match(imageRe))) {
+        const url = safeUrl(m[2], true);
+        if (url) out.push('<figure class="runtime-blog-figure"><img loading="lazy" decoding="async" src="' + esc(url) + '" alt="' + esc(m[1]) + '"></figure>');
+        else out.push('<p>' + esc(m[1]) + '</p>');
+        i++; continue;
+      }
+      if (isTable(l) && divider(lines[i + 1])) {
+        const head = cells(l); i += 2;
+        let html = '<div class="runtime-blog-table"><table><thead><tr>' + head.map(x => '<th scope="col">' + inline(x) + '</th>').join('') + '</tr></thead><tbody>';
+        while (i < lines.length && isTable(lines[i])) {
+          const row = cells(lines[i++]);
+          html += '<tr>' + head.map((_, j) => '<td>' + inline(row[j] || '') + '</td>').join('') + '</tr>';
+        }
+        out.push(html + '</tbody></table></div>'); continue;
+      }
+      if (/^-{3,}$/.test(l)) { out.push('<hr>'); i++; continue; }
+      const re = listRe.test(l) ? listRe : orderedRe.test(l) ? orderedRe : null;
+      if (re) {
+        const tag = re === listRe ? 'ul' : 'ol';
+        const items = [];
+        while (i < lines.length && (m = lines[i].trim().match(re))) { items.push('<li>' + inline(m[1]) + '</li>'); i++; }
+        out.push('<' + tag + '>' + items.join('') + '</' + tag + '>'); continue;
+      }
+      const para = [l]; i++;
+      while (i < lines.length && lines[i].trim() && !special(lines[i].trim(), lines[i+1])) para.push(lines[i++].trim());
+      out.push('<p>' + para.map(inline).join('<br>') + '</p>');
+    }
+    return out.join('');
   };
   const showInactive = () => { article.hidden = true; inactive.hidden = false; };
   if (!slug) return showInactive();
@@ -80,7 +158,13 @@
       if (data.cover) {
         const img = document.getElementById('runtimeCover');
         img.src = data.cover;
-        img.alt = data.title || '';
+        img.alt = data.coverAlt || data.title || '';
+        if (data.coverCaption) {
+          const caption = document.createElement('p');
+          caption.className = 'runtime-cover-caption';
+          caption.textContent = data.coverCaption;
+          document.getElementById('runtimeCoverWrap').appendChild(caption);
+        }
         document.getElementById('runtimeCoverWrap').hidden = false;
       }
       document.title = (data.title || 'Blog Yazısı') + ' | Elçi Veteriner Kliniği';
