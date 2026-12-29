@@ -22,10 +22,15 @@ export function active(item, now=Date.now()) {
   const end=Date.parse(item.unpublish_at||item.data?.unpublishAt||"");
   return (!Number.isFinite(start)||start<=now)&&(!Number.isFinite(end)||end>now);
 }
+const INLINE_FIGURE = /^!\[([^\]\n]{1,300})\]\(((?:\/blog-figures\/[a-f0-9]{64}\/[a-z0-9-]+|\/assets\/img\/uploads\/(?:genel|blog)\/[0-9]{13}-elci-[a-z0-9-]+)\.png)\)$/;
 export function images(data) {
   const out=[];
   function add(src,alt,caption,width,height){const url=safeUrl(src);if(url&&!out.some(x=>x.url===url))out.push({url,alt:text(alt),caption:text(caption),width:positive(width),height:positive(height)});}
   add(data.cover,data.coverAlt,data.coverCaption,data.coverWidth,data.coverHeight);
+  for(const line of text(data.content||data.body).split(/\r?\n/)){
+    const graphic=line.trim().match(INLINE_FIGURE);
+    if(graphic)add(graphic[2],graphic[1],"",0,0);
+  }
   for(const b of array(data.editorialSections)){
     if(!b||typeof b!=="object")continue;
     if(["image","split"].includes(b.type))add(b.image,b.alt,b.caption,b.width,b.height);
@@ -76,7 +81,7 @@ export function rich(value){
   const lines=text(value).split(/\r?\n/);
   for(let i=0;i<lines.length;i++){
     const raw=lines[i];
-    const graphic=raw.trim().match(/^!\[([^\]\n]{1,300})\]\((\/blog-figures\/[a-f0-9]{64}\/[a-z0-9-]+\.png)\)$/);
+    const graphic=raw.trim().match(INLINE_FIGURE);
     if(graphic){
       flushPara();flushList();
       blocks.push('<figure style="margin:1rem 0"><img src="'+escape(graphic[2])+'" alt="'+escape(graphic[1])+'" style="display:block;width:100%;height:auto"></figure>');
