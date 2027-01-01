@@ -401,7 +401,7 @@ async function buildFaq() {
 async function buildReviews() {
   const entries = await readJsonFolder(SOURCES.reviews);
   const legacy = await readJson(path.join(ROOT,"assets","data","reviews.json"), []);
-  const settings = await readJson(SOURCES.homeReviews, { totalCount:242, items:[] });
+  const settings = await readJson(SOURCES.homeReviews, { items:[] });
   const map = new Map(entries.map(entry => [entry.slug, entry.data]));
   let selected = (settings?.items || []).map(item => typeof item === "string" ? item : item?.review).filter(Boolean);
   let reviews = selected.map(slug => ({ slug, data:map.get(slug) })).filter(item => item.data && item.data.published !== false).map(({slug,data}) => ({
@@ -409,7 +409,32 @@ async function buildReviews() {
   }));
   if (!reviews.length) reviews = (Array.isArray(legacy) ? legacy : []).slice(0, 12);
   await writeJson("assets/data/reviews.json", reviews);
-  await writeJson("assets/data/site-settings.json", { totalGoogleReviews:Math.max(0,Number(settings?.totalCount)||0) });
+  const rawTotal = settings?.totalCount;
+  const total = Number(rawTotal);
+  const validTotal = rawTotal != null && rawTotal !== "" && Number.isSafeInteger(total) && total >= 0;
+  await writeJson("assets/data/site-settings.json", { totalGoogleReviews:validTotal ? total : null });
+  // Render both public pages from the same verified CMS count on every build.
+  if (validTotal) {
+    const updates = [
+      ["index.html", [
+        ["googleReviewTotalHero", `${total} Google değerlendirmesi`],
+        ["googleReviewTotalHeading", `Google'da ${total} Değerlendirme`],
+      ]],
+      ["about.html", [
+        ["googleReviewTotalAbout", String(total)],
+        ["googleReviewTotalAboutNote", `Google İşletme Profilinde ${total} değerlendirme.`],
+      ]],
+    ];
+    for (const [file, fields] of updates) {
+      let html = await fs.readFile(path.join(DIST, file), "utf8");
+      for (const [id, value] of fields) {
+        const pattern = new RegExp('(<[^>]*\\bid="' + id + '"[^>]*>)[^<]*(<\\/[^>]+>)');
+        if (!pattern.test(html)) throw new Error("Google review count target missing: " + id);
+        html = html.replace(pattern, (_, start, end) => start + escapeHtml(value) + end);
+      }
+      await writeFile(file, html);
+    }
+  }
   return reviews;
 }
 

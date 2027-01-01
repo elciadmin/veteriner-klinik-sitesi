@@ -24,23 +24,21 @@
     const grid = document.getElementById('reviewGrid');
     if (!grid) return;
 
-    const total = Math.max(
-      0,
-      Number(settings?.totalGoogleReviews || 242)
-    );
+    const total = Number(settings?.totalGoogleReviews);
+    const hasVerifiedTotal = settings?.totalGoogleReviews != null && Number.isSafeInteger(total) && total >= 0;
 
     const heading =
       document.getElementById('googleReviewTotalHeading') ||
       document.querySelector('#reviews h2');
 
-    if (heading) {
+    if (heading && hasVerifiedTotal) {
       heading.textContent = `Google'da ${total} Değerlendirme`;
     }
 
     const heroTotal =
       document.getElementById('googleReviewTotalHero');
 
-    if (heroTotal) {
+    if (heroTotal && hasVerifiedTotal) {
       heroTotal.textContent = `${total} Google değerlendirmesi`;
     }
 
@@ -472,7 +470,7 @@
         getJson(
           '/assets/data/site-settings.json?v=20260721-4',
           {
-            totalGoogleReviews: 242
+            totalGoogleReviews: null
           }
         )
       ]);
